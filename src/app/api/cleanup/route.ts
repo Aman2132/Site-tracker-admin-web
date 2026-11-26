@@ -1,8 +1,8 @@
-import { chunk, cutoffFor, findOrphans, sumBytes, type CleanupPreview, type CleanupResult } from "@/lib/cleanup";
-import { filesOf } from "@/lib/photoFiles";
-import { deletePhotoCompletely, queryPhotoRecords, referencedPaths } from "@/lib/photoServer";
+import { chunk, cutoffFor, sumBytes, type CleanupPreview, type CleanupResult } from "@/lib/cleanup";
+import { filesOf, photoFileId } from "@/lib/photoFiles";
+import { deletePhotoCompletely, findUnreferencedPhotoFiles, queryPhotoRecords } from "@/lib/photoServer";
 import { HttpError, requireSuperadmin } from "@/lib/serverAuth";
-import { deleteFiles, listBucketFiles } from "@/lib/storage";
+import { deleteFiles, listBucketFiles, photoLocations } from "@/lib/storage";
 
 /**
  * 🚨 Bulk cleanup of the photo store: old photos (file + thumbnail + record) and
@@ -31,8 +31,6 @@ interface Body {
 
 export async function POST(request: Request) {
   try {
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) throw new HttpError(500, "Cleanup isn't set up on the server: add SUPABASE_SERVICE_ROLE_KEY to .env.local and restart.");
     const idToken = (request.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
     if (!idToken) throw new HttpError(401, "Sign in again.");
     await requireSuperadmin(idToken);
@@ -71,13 +69,18 @@ export async function POST(request: Request) {
     }
 
     const now = Date.now();
-    const ctx = { idToken, serviceKey, now };
-    const preview = kind === "photos" ? await previewPhotos(ctx, { before: before!, after: afterMs, olderDays, scopeLabel }) : await previewOrphans(ctx);
-    if (mode === "preview") return Response.json({ preview });
+    const ctx = { idToken, now };
+    const scope = { before: before!, after: afterMs, olderDays, scopeLabel };
+    if (mode === "preview") {
+      const preview = kind === "photos" ? await previewPhotos(ctx, scope) : await previewOrphans(ctx);
+      return Response.json({ preview });
+    }
 
     const { deleted, failed } = kind === "photos" ? await runPhotos(ctx, { before: before!, after: afterMs }) : await runOrphans(ctx);
-    const after = kind === "photos" ? await previewPhotos(ctx, { before: before!, after: afterMs, olderDays, scopeLabel }) : await previewOrphans(ctx);
-    const result: CleanupResult = { kind, deleted, failed, remaining: after.count };
+    const remaining = kind === "photos"
+      ? (await queryPhotoRecords(idToken, { before: scope.before, after: scope.after, limit: SCAN_LIMIT })).length
+      : (await findUnreferencedPhotoFiles(idToken, now)).length;
+    const result: CleanupResult = { kind, deleted, failed, remaining };
     return Response.json({ result });
   } catch (error) {
     if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });
@@ -88,7 +91,6 @@ export async function POST(request: Request) {
 
 interface Ctx {
   idToken: string;
-  serviceKey: string;
   now: number;
 }
 
@@ -99,49 +101,42 @@ interface PhotoScope {
   scopeLabel?: string | null;
 }
 
-async function previewPhotos({ idToken, serviceKey }: Ctx, scope: PhotoScope): Promise<CleanupPreview> {
-  const records = await queryPhotoRecords(idToken, { before: scope.before, after: scope.after, limit: SCAN_LIMIT });
-  const sizes = new Map((await listBucketFiles(serviceKey)).map(file => [file.path, file.size]));
-  const bytes = records.reduce(
-    (sum, record) => sum + filesOf({ fullUrl: record.fullUrl, thumbUrl: record.thumbUrl }).reduce((n, path) => n + (sizes.get(path) ?? 0), 0),
-    0
-  );
+async function previewPhotos({ idToken }: Ctx, scope: PhotoScope): Promise<CleanupPreview> {
+  const records = await queryPhotoRecords(idToken, { before: scope.before, after: scope.after, limit: SCAN_LIMIT + 1 });
+  const countExact = records.length <= SCAN_LIMIT;
+  const locations = photoLocations();
+  const refs = records.slice(0, SCAN_LIMIT).map(record => filesOf(record, locations));
+  const files = refs.flatMap(ref => ref ?? []);
+  const providers = new Set(files.map(file => file.provider));
+  const sizes = new Map((await Promise.all(Array.from(providers, listBucketFiles))).flat()
+    .map(file => [photoFileId(file), file.size]));
+  const unique = new Set(files.map(photoFileId));
+  const bytes = Array.from(unique).reduce((sum, key) => sum + (sizes.get(key) ?? 0), 0);
   return {
     kind: "photos",
     olderThanDays: scope.olderDays ?? null,
     beforeMs: scope.before,
     afterMs: scope.after ?? null,
     scopeLabel: scope.scopeLabel ?? null,
-    count: records.length,
-    bytes,
-    bytesExact: true,
+    count: Math.min(SCAN_LIMIT, records.length),
+    countExact,
+    bytes: refs.includes(null) ? null : bytes,
+    bytesExact: countExact && !refs.includes(null),
   };
 }
 
-/** The files nothing points to. Refuses outright if the records can't be matched to the store at all. */
-async function findOrphanFiles({ idToken, serviceKey, now }: Ctx) {
-  const [files, records] = await Promise.all([listBucketFiles(serviceKey), queryPhotoRecords(idToken, { limit: SCAN_LIMIT * 4 })]);
-  const referenced = referencedPaths(records);
-  // Photo records exist but none points into this store: the URL mapping is wrong (or the store changed),
-  // and "everything is an orphan" would delete every photo. Stop instead.
-  if (records.length > 0 && referenced.size === 0) {
-    throw new HttpError(409, "Photo records exist but none of them point to this photo store, so nothing can be safely called an orphan. Cleanup refused.");
-  }
-  return findOrphans(files, referenced, now);
-}
-
-async function previewOrphans(ctx: Ctx): Promise<CleanupPreview> {
-  const orphans = await findOrphanFiles(ctx);
+async function previewOrphans({ idToken, now }: Ctx): Promise<CleanupPreview> {
+  const orphans = await findUnreferencedPhotoFiles(idToken, now);
   return { kind: "orphans", olderThanDays: null, count: orphans.length, bytes: sumBytes(orphans), bytesExact: true };
 }
 
-async function runPhotos({ idToken, serviceKey }: Ctx, scope: { before: number; after?: number }) {
+async function runPhotos({ idToken }: Ctx, scope: { before: number; after?: number }) {
   const batch = await queryPhotoRecords(idToken, { before: scope.before, after: scope.after, limit: BATCH });
   const deleted = { count: 0 };
   const failed: { id: string; reason: string }[] = [];
   for (const record of batch) {
     try {
-      await deletePhotoCompletely(record.id, idToken, serviceKey);
+      await deletePhotoCompletely(record.id, idToken);
       deleted.count += 1;
     } catch (error) {
       failed.push({ id: record.id, reason: error instanceof Error ? error.message : "Unknown error" });
@@ -150,13 +145,13 @@ async function runPhotos({ idToken, serviceKey }: Ctx, scope: { before: number; 
   return { deleted: deleted.count, failed };
 }
 
-async function runOrphans(ctx: Ctx) {
-  const orphans = (await findOrphanFiles(ctx)).slice(0, BATCH);
+async function runOrphans({ idToken, now }: Ctx) {
+  const orphans = (await findUnreferencedPhotoFiles(idToken, now)).slice(0, BATCH);
   let deleted = 0;
   const failed: { id: string; reason: string }[] = [];
   for (const group of chunk(orphans, 50)) {
     try {
-      await deleteFiles(group.map(file => file.path), ctx.serviceKey);
+      await deleteFiles(group);
       deleted += group.length;
     } catch (error) {
       for (const file of group) failed.push({ id: file.path, reason: error instanceof Error ? error.message : "Unknown error" });

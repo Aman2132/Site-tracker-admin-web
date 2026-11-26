@@ -17,8 +17,6 @@ import { HttpError } from "./serverAuth";
 export interface DeleteContext {
   /** The superadmin's own sign-in token: photo deletes run as them, so the rules still apply. */
   idToken: string;
-  /** The file store's delete key (see storage.ts). */
-  serviceKey: string;
 }
 
 const BATCH_SIZE = 400;
@@ -48,7 +46,7 @@ async function deletePhotosWhere(field: "personId" | "siteId", value: string, ct
   const failed: string[] = [];
   for (const doc of snapshot.docs) {
     try {
-      await deletePhotoCompletely(doc.id, ctx.idToken, ctx.serviceKey);
+      await deletePhotoCompletely(doc.id, ctx.idToken);
     } catch (error) {
       failed.push(error instanceof Error ? error.message : "Unknown error");
     }

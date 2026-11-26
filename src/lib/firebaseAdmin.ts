@@ -8,9 +8,9 @@ import { HttpError } from "./serverAuth";
 /**
  * Server-only. The Firebase Admin SDK, signed in with the service-account key
  * from .env.local (FIREBASE_ADMIN_PROJECT_ID / _CLIENT_EMAIL / _PRIVATE_KEY).
- * It bypasses firestore.rules and can delete other people's login accounts, so
- * only routes that first call requireSuperadmin may use it. Never import this
- * from a client component.
+ * It bypasses firestore.rules, so admin routes must check admin permissions
+ * and the mobile photo upload route must check the uploader's own account.
+ * Never import this from a client component.
  */
 function adminApp(): App {
   const existing = getApps()[0];
@@ -23,7 +23,7 @@ function adminApp(): App {
   if (!projectId || !clientEmail || !privateKey) {
     throw new HttpError(
       500,
-      "Deleting accounts isn't set up on the server: add FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL and FIREBASE_ADMIN_PRIVATE_KEY to .env.local and restart."
+      "Firebase Admin isn't set up on the server: add FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL and FIREBASE_ADMIN_PRIVATE_KEY and restart."
     );
   }
   return initializeApp({

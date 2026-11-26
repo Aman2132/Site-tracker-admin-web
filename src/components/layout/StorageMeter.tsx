@@ -4,7 +4,7 @@ import { HardDrive } from "lucide-react";
 import Link from "next/link";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { fullestAllowance, formatBytes, formatLimit, formatShare } from "@/lib/usage";
+import { fullestAllowance, formatBytes, formatLimit, formatShare, LIMITS, share } from "@/lib/usage";
 import { useStorageUsage } from "@/lib/useStorageUsage";
 import { cn } from "@/lib/utils";
 
@@ -15,18 +15,25 @@ const barTone = (fraction: number) => (fraction >= 0.9 ? "bg-danger" : fraction 
 const textTone = (fraction: number) => (fraction >= 0.9 ? "text-danger" : fraction >= 0.7 ? "text-warning" : "text-foreground");
 
 /**
- * Always-visible storage gauge for the sidebar footer: shows whichever free
- * allowance is closest to full, and opens the full breakdown. Shows the last
+ * Always-visible storage gauge for the sidebar footer: shows R2 photo storage
+ * when available, and opens the full breakdown. Shows the last
  * result straight away and only re-reads when that is over an hour old, so
  * moving between pages costs nothing.
  */
 export function StorageMeter({ collapsed }: { collapsed: boolean }) {
-  const { firebaseUsage, files, error } = useStorageUsage(MAX_AGE_MS);
-  const fullest = firebaseUsage ? fullestAllowance(firebaseUsage.firestoreBytes, firebaseUsage.realtimeBytes, files?.bytes ?? null) : null;
+  const { firebaseUsage, files, error, filesError } = useStorageUsage(MAX_AGE_MS);
+  const r2 = files?.r2;
+  const legacy = files?.supabase;
+  const fullest = r2
+    ? { label: "R2 photos", bytes: r2.bytes, limit: LIMITS.r2PhotoFilesBytes, fraction: share(r2.bytes, LIMITS.r2PhotoFilesBytes) }
+    : firebaseUsage || legacy
+      ? fullestAllowance(firebaseUsage?.firestoreBytes ?? 0, firebaseUsage?.realtimeBytes ?? 0, legacy?.bytes ?? null)
+      : null;
+  const unavailable = error || filesError || Object.values(files?.errors ?? {}).length > 0;
 
   const summary = fullest
-    ? `${fullest.label}: ${formatBytes(fullest.bytes)} of ${formatLimit(fullest.limit)} (${formatShare(fullest.fraction)})`
-    : error
+    ? r2 ? `R2 photos: ${formatBytes(r2.bytes)} stored` : `${fullest.label}: ${formatBytes(fullest.bytes)} of ${formatLimit(fullest.limit)} (${formatShare(fullest.fraction)})`
+    : unavailable
       ? "Storage usage unavailable"
       : "Checking storage…";
 
@@ -73,7 +80,7 @@ export function StorageMeter({ collapsed }: { collapsed: boolean }) {
       </div>
       <div className="mt-2">{bar}</div>
       <div className="mt-1.5 truncate text-xs text-muted-foreground">
-        {fullest ? `${fullest.label} · ${formatBytes(fullest.bytes)} of ${formatLimit(fullest.limit)}` : error ? "Unavailable" : "Checking…"}
+        {r2 ? `R2 photos · ${formatBytes(r2.bytes)} stored` : fullest ? `${fullest.label} · ${formatBytes(fullest.bytes)} of ${formatLimit(fullest.limit)}` : unavailable ? "Unavailable" : "Checking…"}
       </div>
     </Link>
   );

@@ -56,6 +56,7 @@ behaviour, finish the reply with one line, e.g.:
 
 | Date | Change | Docs updated |
 |---|---|---|
+| 2026-11-26 | Added Cloudflare R2 photo uploads through the dashboard server and support for R2 and legacy Supabase usage, deletion, and cleanup. | yes |
 | 2026-11-05 | Fixed ZIP export progress flood and re-render loop (throttled JSZip progress & toast updates); resolved PhotoThumb nested button hydration error and tuned LCP preloading. | yes |
 | 2026-11-05 | Added photo hover & Lightbox download buttons; wired bulk ZIP export with Project/Site folders & metadata; added flexible time & calendar cleanup in Storage. | yes |
 | 2026-11-05 | Added PhotoLocationMap (embedded mini-map with photo thumbnail pin, azimuth heading cone, and altitude) in Lightbox; added Photos layer toggle with thumbnail pins on LiveMapView. | yes |

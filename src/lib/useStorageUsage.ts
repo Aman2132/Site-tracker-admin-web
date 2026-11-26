@@ -2,7 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-import { loadFirebaseUsage, loadPhotoFilesUsage, type FirebaseUsage, type PhotoFilesUsage } from "./usageSnapshot";
+import type { PhotoStorageUsage } from "./storage";
+import { loadFirebaseUsage, loadPhotoFilesUsage, type FirebaseUsage } from "./usageSnapshot";
 
 /**
  * One shared copy of the storage numbers for everything that shows them (the
@@ -13,7 +14,7 @@ import { loadFirebaseUsage, loadPhotoFilesUsage, type FirebaseUsage, type PhotoF
  */
 export interface StorageUsageState {
   firebaseUsage: FirebaseUsage | null;
-  files: PhotoFilesUsage | null;
+  files: PhotoStorageUsage | null;
   filesError: string | null;
   error: string | null;
   busy: boolean;
@@ -22,7 +23,7 @@ export interface StorageUsageState {
 }
 
 const EMPTY: StorageUsageState = { firebaseUsage: null, files: null, filesError: null, error: null, busy: false, at: null };
-const SNAPSHOT_KEY = "storage-usage-snapshot-v1";
+const SNAPSHOT_KEY = "storage-usage-snapshot-v2";
 
 let state = EMPTY;
 let restored = false;

@@ -1,6 +1,8 @@
-import { filesOf, storagePathFromUrl } from "./photoFiles";
-import { bearer, FIRESTORE_DOCUMENTS, firestoreUrl } from "./serverAuth";
-import { deleteFiles } from "./storage";
+import { findOrphans } from "./cleanup";
+import { filesOf, photoFileId } from "./photoFiles";
+import { r2PhotoStore } from "./r2Storage";
+import { bearer, FIRESTORE_DOCUMENTS, firestoreUrl, HttpError } from "./serverAuth";
+import { deleteFiles, listBucketFiles, orphanProvider, photoLocations } from "./storage";
 
 /**
  * Server-only photo operations on the Firestore REST API, always with the
@@ -15,7 +17,7 @@ import { deleteFiles } from "./storage";
 interface PhotoFields {
   personId?: { stringValue?: string };
   uri?: { stringValue?: string };
-  thumbUrl?: { stringValue?: string };
+  thumbUrl?: { stringValue?: string; nullValue?: null };
   takenAt?: { integerValue?: string; doubleValue?: number };
 }
 
@@ -29,11 +31,16 @@ export interface PhotoRef {
 
 const toRef = (id: string, fields: PhotoFields): PhotoRef => {
   const fullUrl = fields.uri?.stringValue ?? "";
+  const thumbnail = fields.thumbUrl;
+  // Distinguish a malformed stored thumbnail from an old record with no thumbnail.
+  const thumbUrl = !thumbnail || thumbnail.nullValue === null
+    ? fullUrl
+    : typeof thumbnail.stringValue === "string" ? thumbnail.stringValue : "invalid-thumbnail";
   return {
     id,
     personId: fields.personId?.stringValue ?? "",
     fullUrl,
-    thumbUrl: fields.thumbUrl?.stringValue ?? fullUrl,
+    thumbUrl,
     takenAt: Number(fields.takenAt?.integerValue ?? fields.takenAt?.doubleValue ?? 0),
   };
 };
@@ -94,8 +101,42 @@ export async function queryPhotoRecords(idToken: string, opts: { before?: number
 }
 
 /** Every path in the file store that some photo record points to (original or thumbnail). */
-export const referencedPaths = (records: PhotoRef[]): Set<string> =>
-  new Set(records.flatMap(record => filesOf({ fullUrl: record.fullUrl, thumbUrl: record.thumbUrl })));
+export async function findUnreferencedPhotoFiles(idToken: string, now: number) {
+  const provider = orphanProvider();
+  if (provider === "r2") r2PhotoStore(); // Validate both the bucket and its delivery URL before deleting anything.
+  // List files first, then take one Firestore snapshot for every page.
+  const files = await listBucketFiles(provider);
+  const params = new URLSearchParams({ pageSize: "500", readTime: new Date(Date.now() - 1000).toISOString() });
+  for (const field of ["uri", "thumbUrl", "personId"]) params.append("mask.fieldPaths", field);
+  const locations = photoLocations();
+  const referenced = new Set<string>();
+  let recordsSeen = false;
+  let providerReferenced = false;
+  const seenTokens = new Set<string>();
+  do {
+    const response = await fetch(`${firestoreUrl("photos")}?${params}`, { headers: bearer(idToken), cache: "no-store" });
+    if (!response.ok) throw new HttpError(502, "Couldn't verify all photo references. No orphan files were removed.");
+    const page = (await response.json()) as {
+      documents?: { fields?: PhotoFields }[];
+      nextPageToken?: string;
+    };
+    for (const document of page.documents ?? []) {
+      recordsSeen = true;
+      const refs = filesOf(toRef("", document.fields ?? {}), locations);
+      if (!refs) throw new HttpError(409, "A photo has an unrecognized storage link. No orphan files were removed.");
+      providerReferenced ||= refs.some(file => file.provider === provider);
+      for (const file of refs) referenced.add(photoFileId(file));
+    }
+    if (!page.nextPageToken) break;
+    if (seenTokens.has(page.nextPageToken)) throw new HttpError(502, "Couldn't finish checking all photo references.");
+    seenTokens.add(page.nextPageToken);
+    params.set("pageToken", page.nextPageToken);
+  } while (true);
+  if (recordsSeen && files.length && !providerReferenced) {
+    throw new HttpError(409, "No photo records point to this bucket. No orphan files were removed.");
+  }
+  return findOrphans(files, referenced, now);
+}
 
 /**
  * Leaves a small "this photo was deleted" note (deletedPhotos/{id}) so the crew
@@ -104,7 +145,7 @@ export const referencedPaths = (records: PhotoRef[]): Set<string> =>
  */
 async function writeTombstone(ref: PhotoRef, idToken: string): Promise<void> {
   if (!ref.personId) return; // nothing to match a phone's copy against
-  const response = await fetch(firestoreUrl(`deletedPhotos/${ref.id}`), {
+  const response = await fetch(firestoreUrl(`deletedPhotos/${encodeURIComponent(ref.id)}`), {
     method: "PATCH",
     headers: { ...bearer(idToken), "content-type": "application/json" },
     body: JSON.stringify({
@@ -123,22 +164,24 @@ async function writeTombstone(ref: PhotoRef, idToken: string): Promise<void> {
  * already-missing file or record counts as gone. A record whose file isn't in
  * our store is left alone (deleting only the record would orphan the file).
  */
-export async function deletePhotoCompletely(id: string, idToken: string, serviceKey: string): Promise<void> {
-  const record = await fetch(firestoreUrl(`photos/${id}`), { headers: bearer(idToken), cache: "no-store" });
+export async function deletePhotoCompletely(id: string, idToken: string): Promise<void> {
+  const recordUrl = firestoreUrl(`photos/${encodeURIComponent(id)}`);
+  const record = await fetch(recordUrl, { headers: bearer(idToken), cache: "no-store" });
   if (record.status === 404) return; // already gone
   if (!record.ok) throw new Error(`Couldn't read the photo record (${record.status}).`);
 
-  const ref = toRef(id, ((await record.json()) as { fields?: PhotoFields }).fields ?? {});
-  if (storagePathFromUrl(ref.fullUrl) === null) {
-    throw new Error("This photo's file isn't in the known photo storage, so it was left alone.");
-  }
+  const { fields, updateTime } = (await record.json()) as { fields?: PhotoFields; updateTime?: string };
+  const ref = toRef(id, fields ?? {});
+  const files = filesOf(ref, photoLocations());
+  if (!files) throw new Error("This photo has an unrecognized file or thumbnail. No files were removed.");
 
-  await deleteFiles(filesOf(ref), serviceKey);
+  await deleteFiles(files);
   // Before the record goes: if this fails the record stays, so a retry finds it again.
   await writeTombstone(ref, idToken);
 
-  const removal = await fetch(firestoreUrl(`photos/${id}`), { method: "DELETE", headers: bearer(idToken) });
-  if (!removal.ok) {
+  const deleteUrl = updateTime ? `${recordUrl}?${new URLSearchParams({ "currentDocument.updateTime": updateTime })}` : recordUrl;
+  const removal = await fetch(deleteUrl, { method: "DELETE", headers: bearer(idToken) });
+  if (!removal.ok && removal.status !== 404) {
     throw new Error(`The files were removed but the record couldn't be (${removal.status}). Delete it again once the rules allow it.`);
   }
 }
