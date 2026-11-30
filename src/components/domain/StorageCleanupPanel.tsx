@@ -262,7 +262,7 @@ export function StorageCleanupPanel() {
               {row.preview && (
                 <>
                   <span className="text-sm">
-                    <b>{row.preview.count.toLocaleString()}</b> {kind === "orphans" ? "files" : "records"} would be deleted{sizeText(row.preview)}
+                    <b>{row.preview.countExact === false && "At least "}{row.preview.count.toLocaleString()}</b> {kind === "orphans" ? "files" : "records"} would be deleted{sizeText(row.preview)}
                   </span>
                   <Button
                     variant="destructive"
@@ -317,7 +317,7 @@ export function StorageCleanupPanel() {
                 </span>
                 <div>
                   <DialogTitle className="text-lg font-semibold">
-                    Delete {target.preview.count.toLocaleString()} {confirming === "orphans" ? "files" : "records"} permanently?
+                    Delete {target.preview.countExact === false && "at least "}{target.preview.count.toLocaleString()} {confirming === "orphans" ? "files" : "records"} permanently?
                   </DialogTitle>
                   <DialogDescription className="mt-1">
                     {info.title}

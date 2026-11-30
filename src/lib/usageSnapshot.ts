@@ -2,6 +2,7 @@ import { get, ref } from "firebase/database";
 import { collection, getCountFromServer, getDocs, limit, query } from "firebase/firestore";
 
 import { firebase } from "./firebase";
+import type { PhotoStorageUsage } from "./storage";
 import {
   averageIsFresh,
   collectionUsage,
@@ -87,17 +88,12 @@ export async function loadFirebaseUsage(): Promise<FirebaseUsage> {
   };
 }
 
-export interface PhotoFilesUsage {
-  files: number;
-  bytes: number;
-}
-
 /** Exact size of the photo files, asked of the dashboard's own server route. */
-export async function loadPhotoFilesUsage(): Promise<PhotoFilesUsage> {
+export async function loadPhotoFilesUsage(): Promise<PhotoStorageUsage> {
   const user = firebase().auth.currentUser;
   if (!user) throw new Error("Sign in again.");
   const response = await fetch("/api/usage", { headers: { authorization: `Bearer ${await user.getIdToken()}` } });
-  const data = (await response.json().catch(() => ({}))) as Partial<PhotoFilesUsage> & { error?: string };
+  const data = (await response.json().catch(() => ({}))) as Partial<PhotoStorageUsage> & { error?: string };
   if (!response.ok) throw new Error(data.error ?? `Couldn't read photo storage (${response.status}).`);
-  return { files: data.files ?? 0, bytes: data.bytes ?? 0 };
+  return { r2: data.r2 ?? null, supabase: data.supabase ?? null, errors: data.errors ?? {} };
 }

@@ -35,13 +35,13 @@ Next.js route handlers on the server.
 
 | Concern | Choice |
 |---|---|
-| Framework | **Next.js 16.3.8** (App Router, React **19.2.8**, TypeScript 5). `AGENTS.md` warns this Next has breaking changes: read `node_modules/next/dist/docs/` before writing framework-level code. |
+| Framework | **Next.js 16.4.6** (App Router, React **19.2.8**, TypeScript 5). Read `node_modules/next/dist/docs/` before writing framework-level code. |
 | Styling/UI | Tailwind CSS 4, shadcn (`base-nova` style, `@base-ui/react`), `lucide-react`, `motion` (animations), `sonner` (toasts), `cmdk` (command palette), `recharts` (charts), `react-day-picker`, `next-themes` (light/dark). |
 | Fonts | Plus Jakarta Sans (same as the phone app) + Geist Mono. |
 | Backend access (browser) | `firebase` v12: Auth, Firestore (with persistent IndexedDB cache), Realtime Database. |
-| Backend access (server) | `firebase-admin` v14 (service account), `jose` (verifies Firebase ID tokens), Firestore **REST** with the caller's own token, Supabase Storage REST with the service-role key. |
+| Backend access (server) | `firebase-admin` v14 (service account), `jose` (verifies dashboard Firebase ID tokens), Firestore REST with the caller's token, R2 S3 API, and Supabase Storage REST during the transition. |
 | Maps | Google Maps JS API (advanced markers) when a key is set and accepted; **Leaflet + OpenStreetMap** as automatic fallback. |
-| Photo files | Supabase Storage bucket `Photos` (public). Deletion/usage need the service-role key on the server. |
+| Photo files | Cloudflare R2 for new uploads, with Supabase's public `Photos` bucket supported for older records and Android builds. Credentials stay on the server. |
 | Time zone | **Nepal Time, fixed UTC+5:45** for every date shown/bucketed (`src/lib/time.ts`). |
 | Tests | `node --test` over two pure modules (`live.test.ts`, `reset.test.ts`) — 49 tests. |
 
@@ -71,15 +71,23 @@ Put them in `.env.local` (README) — a plain `.env` also loads. All are gitigno
 | `NEXT_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_MESSAGING_SENDER_ID`, `_APP_ID`, `_DATABASE_URL` | browser + server (`firebase.ts`, `serverAuth.ts`) | everything (same project as the phone app). Without API key + project id the app shows the signed-out screen. |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | `GoogleCrewMap`, `googleMaps.ts` | Google map (else Leaflet fallback) |
 | `NEXT_PUBLIC_GOOGLE_MAP_ID` | `GoogleCrewMap` | optional; defaults to Google's `DEMO_MAP_ID` |
-| `NEXT_PUBLIC_SUPABASE_URL` | `storage.ts`, `next.config.ts` image host | photo file paths/usage/deletion |
-| `SUPABASE_SERVICE_ROLE_KEY` (**server only, no `NEXT_PUBLIC_`**) | all `/api/*` routes | photo delete, usage meter, cleanup, reset, people/site delete |
-| `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` (**server only**) | `firebaseAdmin.ts` | deleting login accounts / sites / reset of people. Private key goes on one line with literal `\n`. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (key is **server only**) | Legacy photo storage | Reads, usage, and deletion for Supabase records during rollout. |
+| `R2_ENDPOINT`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (**server only**) | R2 S3 access | A bucket-scoped Object Read & Write key for signing uploads, listing, and deleting objects. |
+| `R2_PUBLIC_BASE_URL` | Photo URL generation and resolution | HTTPS delivery origin that matches the migrated links. Use the S3 API endpoint for `R2_ENDPOINT`. |
+| `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` (**server only**) | `firebaseAdmin.ts` | Authorizing and finalizing Android uploads, deleting accounts/sites, and reset. The private key can use literal `\n` on one quoted line. |
 
-> ⚠️ At the time of writing the local `.env` has the Firebase web, Google Maps,
-> Supabase URL and service-role entries but **no `FIREBASE_ADMIN_*`**, so
-> `/api/people/delete`, `/api/sites/delete` and the reset's people step answer
-> HTTP 500 ("Deleting accounts isn't set up on the server…") until they are added.
-> `README.md` does not list the Google Maps, Supabase URL or `FIREBASE_ADMIN_*` variables — see §15.
+Configure the R2 and Firebase Admin variables for the corresponding Firebase project in Vercel before deploying the upload route.
+Keep the legacy Supabase credentials until the older Android builds have stopped uploading there and their remaining photos are migrated.
+
+### R2 rollout
+
+1. Deploy the dashboard before releasing the updated Android app. The mobile release defaults to the production dashboard origin
+   and may use `EXPO_PUBLIC_PHOTO_UPLOAD_API_URL` for another HTTPS deployment. The phone needs only that origin and its Firebase session.
+2. Preserve the bucket's browser `GET` CORS rule for the dashboard origin so full-size downloads and ZIP exports keep working.
+   The native Android client sends its signed `PUT` requests directly to R2.
+3. Verify a test photo and thumbnail from upload through download and deletion. Test an interrupted upload and confirm it yields one Firestore record.
+   Verify a legacy Supabase photo separately before using bulk photo tools.
+4. Reconcile late uploads from older phones before retiring Supabase. Keep the original migration journal and backup copies separate from automatic cleanup.
 
 ## 4. Architecture
 
@@ -108,13 +116,15 @@ Pages (`page.tsx`) are tiny: they set metadata and render a **View** from
 flowchart LR
     Phone["Android app"] -->|writes| FS[("Firestore")]
     Phone -->|positions| RT[("Realtime DB")]
-    Phone -->|files| SB[("Supabase Storage")]
+    Phone -->|request upload URL and confirm upload| API
+    Phone -->|direct PUT| R2[("Cloudflare R2")]
     FS -->|onSnapshot| Store["LiveStore (src/lib/store.tsx)"]
     RT -->|onValue| Store
     Store -->|derive: live.ts / insights.ts| Views
     Views -->|admin.ts actions via attempt()| FS
     Views -->|fetch + Bearer ID token| API["/api/* route handlers"]
-    API -->|service role / Admin SDK| SB
+    API -->|S3 API| R2
+    API -->|legacy file operations| SB[("Supabase Storage")]
     API -->|Admin SDK / REST with caller token| FS
 ```
 
@@ -192,7 +202,7 @@ Same Firebase project as the phone app. Shapes in `src/types/domain.ts`.
 | Firestore `sites` | all except legacy id `default` | create, `status`, `projectId` | `{name, code, status, manager, color, projectId?, startedAt, createdAt}` |
 | Firestore `projects` | all | create | `{name, code, status, manager, color, startedAt, createdAt}` ⚠️ see §14 |
 | Firestore `sessions` | last **15 days** (`start >= dayStart − 15d`, newest first) | owner correction (`start,end,endReason,siteId,editedAt`) | Written by the phone at check-in/out/pause/resume. |
-| Firestore `photos` | newest **300** | **delete only** (through `/api/photos/delete`) | Files in Supabase: original + `_thumb.jpg`. |
+| Firestore `photos` | newest **300** | Delete via `/api/photos/delete`. Create via the Android upload API. | The stored `uri` and optional `thumbUrl` point to R2 or legacy Supabase. |
 | Firestore `deletedPhotos` | – | server writes a tombstone before deleting a record | So phones remove their local copy. |
 | Firestore `events` | newest **300** | appends ("Site created", "Invite sent", "deactivated"…) | Same shape the phone writes: `{text, kind, type, personId, siteId, at}`. |
 | Firestore `inventory` | newest **2000** | owner add / edit / delete | Crew-logged deliveries ("legacy" in the UI now). |
@@ -253,21 +263,22 @@ A site has a name, code, status, manager, colour and (new) project. **No locatio
 
 ## 8. Server routes (`src/app/api/*`)
 
-All are `POST` (usage is `GET`), JSON, `Authorization: Bearer <Firebase ID token>`. They verify the token against Google's JWKS
-(`jose`), read `people/{uid}` **with that token** (so rules apply) and check `active` + role *before* anything else
-(`serverAuth.ts`). Errors are `{ error }` with the HTTP status.
+Routes use JSON and `Authorization: Bearer <Firebase ID token>`. The admin routes verify the Firebase token and enforce role
+and activity checks before reading or modifying storage. The Android upload route uses Firebase Admin to verify the caller
+and may be used by active workers. Errors are `{ error }` with the HTTP status.
 
 | Route | Role | Does |
 |---|---|---|
-| `/api/photos/delete` | owner | ≤200 ids. For each: delete original + thumbnail from Supabase, write `deletedPhotos` tombstone, delete record last. Returns `{deleted, failed[]}` per photo. Paths come from the stored record, never the request. |
-| `/api/usage` | owner | Sums the bucket's real size (lists one folder level per person). |
-| `/api/cleanup` | superadmin | `kind: photos` (older than 30, 90, 180 or 365 days — `AGE_CHOICES`, default 90) or `orphans` (files with no record, at least 1 h old); `mode: preview` reads only, `run` deletes a batch of 100 and re-previews so the UI loops until empty. Needs typed confirm word in the UI. |
+| `POST /api/photos/upload` | active Site Tracker user | `prepare` returns temporary R2 PUT permissions for the caller's capture. `complete` verifies the uploads and creates one Firestore record, even if the phone retries a successful request. |
+| `/api/photos/delete` | owner | Up to 200 IDs. Resolve each stored URL to its provider, delete the original and distinct thumbnail, write the `deletedPhotos` tombstone, then delete the Firestore record. |
+| `GET /api/usage` | owner | Lists object metadata and reports current bucket bytes and file counts. R2 and legacy Supabase are separate measurements. |
+| `/api/cleanup` | superadmin | Previews or deletes photos by capture date or eligible unreferenced files. The unreferenced file scan protects recent uploads and the Supabase rollback copies. |
 | `/api/reset/preview`, `/api/reset/run` | superadmin | "Reset all data": step-by-step (`photos, people, sites, bulk, positions, notes, files`); bulk = sessions, inventory, events, views, audit. Admin/superadmin accounts are never deleted. Audit goes last so it records the reset. |
 | `/api/people/delete` | superadmin | Deletes login (Admin SDK), their photos (files+record), position, push token, profile. History (sessions, inventory, events) stays. Refuses self / other superadmin. Idempotent. |
 | `/api/sites/delete` | superadmin | Deletes site with its photos, inventory, sessions, events; removes it from every person's `siteIds`; clears RTDB `siteId`. Idempotent. |
 
-Photo deletes run **as the caller** (their ID token) so Firestore rules still apply; the Admin SDK is only used where rules
-forbid a browser (accounts, bulk).
+Photo deletes run **as the caller** so Firestore rules still apply. Android upload finalization uses the Admin SDK after verifying
+the user and the uploaded objects and rechecking the capture before creating its record.
 
 ## 9. Admin actions and the audit trail
 
@@ -301,10 +312,9 @@ repeats within 5 min dropped, ≤120/hour per tab (state kept in `sessionStorage
 
 1. **A photo is two files + one record.** Whatever deletes a photo must delete the original, the `_thumb.jpg` *and* the Firestore
    record — files first, record last — via `deletePhotoCompletely` (`photoServer.ts`). Deleting only one leaves a broken image or an
-   orphan. Full checklist: `docs/READ-BEFORE-BUILDING-PHOTO-DELETION.md` in the **app repo**. If photo storage moves (Cloudflare R2 is
-   being considered), only `storage.ts` and `photoFiles.ts` should need to change.
-2. **Never import `firebaseAdmin.ts` or use `SUPABASE_SERVICE_ROLE_KEY` in client code.** Only routes that already ran
-   `requireOwner`/`requireSuperadmin` may use them.
+   orphan. The provider and object key jointly identify a file. See `docs/READ-BEFORE-BUILDING-PHOTO-DELETION.md` in the app repo.
+2. **Keep Firebase Admin, R2, and Supabase keys on the server.** Owner and superadmin permissions still govern dashboard
+   actions. The upload endpoint is scoped to files under the signed-in user's ID.
 3. **Destructive routes are idempotent and ordered** so a retry finishes a half-done job.
 4. **Cleanup/reset require previews and typed confirmation**; ages are limited to the offered list, never free-typed.
 5. **Rules are the authority.** UI checks are for clarity; any new collection/field needs a matching block in the app repo's
@@ -322,7 +332,7 @@ repeats within 5 min dropped, ≤120/hour per tab (state kept in `sessionStorage
 
 ## 12. Contract with the Android app (shared Firebase project)
 
-The dashboard and phone only talk through Firebase. Things that must stay in sync:
+The dashboard and phone share Firebase. Android also calls the dashboard server to authorize and finalize direct uploads to R2.
 
 | Item | Dashboard side | Phone side |
 |---|---|---|
@@ -330,7 +340,7 @@ The dashboard and phone only talk through Firebase. Things that must stay in syn
 | `people` fields `siteIds,email,phone,team,invitedAt,active,role,appRole,avatar` | writes the owner-only ones | reads/limited self-edit (`name`,`avatar`) |
 | `sessions` `{personId,siteId,start,end?,endReason}` | reads + admin correction | writes at check-in/out/pause/resume |
 | RTDB `positions/{uid}.siteId` | reads, clears on site delete | writes while checked in |
-| `photos` fields (`uri,thumbUrl,width,height,siteId,personId,personName,task,note,inventoryId,mediaType,…`) | reads, deletes | writes |
+| `photos` fields (`uri,thumbUrl,width,height,siteId,personId,personName,task,note,inventoryId,mediaType,…`) | reads, finalizes R2 uploads, deletes | sends metadata after uploading files; older releases still write legacy records |
 | `deletedPhotos/{id}` `{personId,takenAt,deletedAt}` | writes tombstone | reads at start/foreground, deletes local copy |
 | `events` `{text,kind,type,personId,siteId,at}` | reads, appends | writes |
 | `inventory` entries | edits/deletes (stamps `editedAt`) | creates; creator may log `usage` |

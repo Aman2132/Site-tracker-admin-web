@@ -1,11 +1,22 @@
 import type { NextConfig } from "next";
 
+import { httpsBase } from "./src/lib/photoFiles";
+
+const r2Images = httpsBase(process.env.R2_PUBLIC_BASE_URL);
+
 const nextConfig: NextConfig = {
   images: {
-    // Photos load straight from Supabase Storage in the browser. The phone makes
-    // the thumbnails, so there is nothing for Next to resize.
+    // The phone supplies thumbnails. Browsers fetch images directly from both providers.
     unoptimized: true,
-    remotePatterns: [{ protocol: "https", hostname: "*.supabase.co" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "*.supabase.co" },
+      ...(r2Images ? [{
+        protocol: "https" as const,
+        hostname: r2Images.hostname,
+        port: r2Images.port,
+        pathname: `${r2Images.pathname.replace(/\/$/, "")}/**`,
+      }] : []),
+    ],
   },
 };
 

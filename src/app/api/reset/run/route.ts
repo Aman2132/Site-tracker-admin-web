@@ -13,10 +13,6 @@ const VALID_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export async function POST(request: Request) {
   try {
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) {
-      throw new HttpError(500, "Photo deletion isn't set up on the server: add SUPABASE_SERVICE_ROLE_KEY to .env.local and restart.");
-    }
     const idToken = (request.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
     if (!idToken) throw new HttpError(401, "Sign in again.");
     const actorUid = await requireSuperadmin(idToken, "Only the superadmin can reset data.");
@@ -28,7 +24,7 @@ export async function POST(request: Request) {
     if (ids.length > IDS_PER_REQUEST) throw new HttpError(400, `Send at most ${IDS_PER_REQUEST} ids at a time.`);
     const kind = BULK_KINDS.find((candidate): candidate is BulkKind => candidate === body?.kind);
 
-    const outcome = await runStep({ step, ids, kind }, actorUid, { idToken, serviceKey });
+    const outcome = await runStep({ step, ids, kind }, actorUid, { idToken });
     return Response.json({ outcome });
   } catch (error) {
     if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });

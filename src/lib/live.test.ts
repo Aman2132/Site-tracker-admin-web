@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { attendanceFor, collapseRepeats, hoursOnDay, overlappingSessionIds } from "./insights.ts";
 import { deriveCrew, settleSessions, toEvent, toPhoto } from "./live.ts";
-import { filesOf, storagePathFromUrl } from "./photoFiles.ts";
+import { filesOf, photoFileFromUrl, photoFileId } from "./photoFiles.ts";
 import { canAttachSiteToProject, getStockAlert, projectNameProblem, siteNameProblem } from "./projectInventory.ts";
 import { DAY, HOUR, MINUTE, TZ_OFFSET, dayStart, fromLocalInput, sessionTimesProblem, toLocalInput } from "./time.ts";
 
@@ -112,24 +112,40 @@ test("days start at midnight Nepal time (UTC+5:45), not India time", () => {
 });
 
 const URL_BASE = "https://abc.supabase.co/storage/v1/object/public/Photos";
+const R2_BASE = "https://pub-example.r2.dev";
+const photoLocations = { supabase: "https://abc.supabase.co", r2: R2_BASE };
 
 test("a photo's files are its original and its thumbnail, found from the record's URLs", () => {
   const photo = { fullUrl: `${URL_BASE}/w1/local-1-abc.jpg`, thumbUrl: `${URL_BASE}/w1/local-1-abc_thumb.jpg` };
-  assert.deepEqual(filesOf(photo), ["w1/local-1-abc.jpg", "w1/local-1-abc_thumb.jpg"]);
+  assert.deepEqual(filesOf(photo, photoLocations)?.map(photoFileId), ["supabase:w1/local-1-abc.jpg", "supabase:w1/local-1-abc_thumb.jpg"]);
 });
 
 test("a record whose thumbnail is the original (older photos, videos) lists the file once", () => {
   const url = `${URL_BASE}/w1/clip.mp4`;
-  assert.deepEqual(filesOf({ fullUrl: url, thumbUrl: url }), ["w1/clip.mp4"]);
+  assert.deepEqual(filesOf({ fullUrl: url, thumbUrl: url }, photoLocations)?.map(photoFileId), ["supabase:w1/clip.mp4"]);
 });
 
 test("a URL from somewhere else is not mistaken for a file in our bucket", () => {
-  assert.equal(storagePathFromUrl("https://example.com/photos/a.jpg"), null);
-  assert.deepEqual(filesOf({ fullUrl: "https://example.com/a.jpg", thumbUrl: "https://example.com/a.jpg" }), []);
+  assert.equal(photoFileFromUrl(`${URL_BASE.replace("abc.supabase.co", "evil.example")}/w1/a.jpg`, photoLocations), null);
+  assert.equal(filesOf({ fullUrl: "https://example.com/a.jpg", thumbUrl: "https://example.com/a.jpg" }, photoLocations), null);
 });
 
 test("encoded characters and cache-busting queries in a URL are resolved to the real path", () => {
-  assert.equal(storagePathFromUrl(`${URL_BASE}/w%201/a%20b.jpg?t=123`), "w 1/a b.jpg");
+  assert.deepEqual(photoFileFromUrl(`${R2_BASE}/w%201/a%20b.jpg?t=123`, photoLocations), { provider: "r2", key: "w 1/a b.jpg" });
+});
+
+test("R2 and Supabase objects with the same key have distinct identities", () => {
+  const photo = { fullUrl: `${R2_BASE}/w1/a.jpg`, thumbUrl: `${URL_BASE}/w1/a.jpg`, personId: "w1" };
+  assert.deepEqual(filesOf(photo, photoLocations)?.map(photoFileId), ["r2:w1/a.jpg", "supabase:w1/a.jpg"]);
+});
+
+test("deletion refuses an unknown thumbnail, path traversal and a different person's object", () => {
+  const photo = { fullUrl: `${R2_BASE}/w1/a.jpg`, personId: "w1" };
+  assert.equal(filesOf({ ...photo, thumbUrl: `${R2_BASE}.example/w1/a_thumb.jpg` }, photoLocations), null);
+  assert.equal(filesOf({ ...photo, thumbUrl: `${R2_BASE}/w2/a_thumb.jpg` }, photoLocations), null);
+  assert.equal(photoFileFromUrl(`${R2_BASE}/w1/%2e%2e/w2/a.jpg`, photoLocations), null);
+  assert.equal(photoFileFromUrl(`${R2_BASE}/w1%2Fw2/a.jpg`, photoLocations), null);
+  assert.equal(photoFileFromUrl(`${R2_BASE}/w1/a.jpg`, { ...photoLocations, r2: `${R2_BASE}/photos` }), null);
 });
 
 import { changesProblem, toCsv, toInventory, totalsByItem } from "./inventory.ts";

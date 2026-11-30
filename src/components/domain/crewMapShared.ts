@@ -19,6 +19,13 @@ export type Located = CrewMember & { lat: number; lng: number };
 
 export const hasPosition = (person: CrewMember): person is Located => person.lat != null && person.lng != null;
 
+export function crewDirectionsUrl({ lat, lng }: Pick<CrewMember, "lat" | "lng">): string | null {
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+  const params = new URLSearchParams({ api: "1", destination: `${lat},${lng}` });
+  return `https://www.google.com/maps/dir/?${params}`;
+}
+
 /** Shown before any position arrives (centre of the region). */
 export const START_CENTER = { lat: 22.5, lng: 79 };
 export const START_ZOOM = 5;
@@ -93,6 +100,18 @@ export function popupFor(person: CrewMember, siteNames: string[]): HTMLElement {
   if (siteNames.length) line(siteNames.join(", "));
   line(`Updated ${timeAgo(person.lastSeenAt)}`);
   if (person.accuracy != null) line(`GPS ±${Math.round(person.accuracy)} m`);
+  const directionsUrl = crewDirectionsUrl(person);
+  if (directionsUrl) {
+    const directions = document.createElement("a");
+    directions.href = directionsUrl;
+    directions.target = "_blank";
+    directions.rel = "noopener noreferrer";
+    directions.className = "mt-2 inline-flex min-h-8 items-center rounded-lg border border-slate-300 px-3 font-semibold hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600";
+    directions.style.color = POPUP_TEXT;
+    directions.textContent = "Directions";
+    directions.setAttribute("aria-label", `Directions to ${person.name} in Google Maps (opens in a new tab)`);
+    root.appendChild(directions);
+  }
   return root;
 }
 

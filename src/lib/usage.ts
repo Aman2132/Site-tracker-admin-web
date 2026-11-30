@@ -8,11 +8,12 @@
  * The Firestore console's Usage tab is the exact number.
  */
 
-/** Spark (free) plan allowances the bars are measured against. */
+/** Reference sizes for the dashboard. R2's storage allowance is measured over the billing month. */
 export const LIMITS = {
   firestoreBytes: 1024 ** 3, // 1 GiB stored
   realtimeBytes: 1_000_000_000, // 1 GB stored
   photoFilesBytes: 1_000_000_000, // Supabase free plan: 1 GB of file storage
+  r2PhotoFilesBytes: 10_000_000_000,
 };
 
 /** Field values of this size or more aren't indexed (Firestore skips very large strings). */
