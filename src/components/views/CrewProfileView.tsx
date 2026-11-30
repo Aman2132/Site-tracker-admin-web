@@ -12,6 +12,7 @@ import {
   Mail,
   Pencil,
   MailPlus,
+  Navigation,
   Phone,
   Timer,
   Trash2,
@@ -32,6 +33,7 @@ import { AssignSitesSheet } from "@/components/domain/AssignSheet";
 import { EditCrewDialog } from "@/components/domain/EditCrewDialog";
 import { BatteryMeter } from "@/components/domain/BatteryMeter";
 import { CrewMap } from "@/components/domain/CrewMap";
+import { crewDirectionsUrl, hasPosition } from "@/components/domain/crewMapShared";
 import { DeleteRecordDialog } from "@/components/domain/DeleteRecordDialog";
 import { DeletableLightbox } from "@/components/domain/DeletableLightbox";
 import { EmptyState, Panel } from "@/components/domain/Panel";
@@ -107,6 +109,7 @@ export function CrewProfileView({ id }: { id: string }) {
   // One answer to "where are they now", shared with the status chip and the Assigned sites badge.
   const currentSite = isOnShift(person) ? sites.find(s => s.id === person.currentSiteId) : undefined;
   const deactivated = person.status === "deactivated";
+  const directionsUrl = crewDirectionsUrl(person);
 
   return (
     <>
@@ -283,8 +286,22 @@ export function CrewProfileView({ id }: { id: string }) {
                 ) : null}
               </dl>
             </Panel>
-            <Panel title="Last known location" description={person.lat != null ? `Updated ${timeAgo(person.lastSeenAt)}` : undefined}>
-              {person.lat != null ? (
+            <Panel
+              title="Last known location"
+              description={hasPosition(person) ? `Updated ${timeAgo(person.lastSeenAt)}` : undefined}
+              action={directionsUrl && (
+                <a
+                  href={directionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Directions to ${person.name} in Google Maps (opens in a new tab)`}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-lg")}
+                >
+                  <Navigation /> Directions
+                </a>
+              )}
+            >
+              {hasPosition(person) ? (
                 <CrewMap crew={[person]} sites={sites} fitKey={person.id} className="h-[200px] w-full" />
               ) : (
                 <p className="text-sm text-muted-foreground">No location yet — they have not checked in.</p>
