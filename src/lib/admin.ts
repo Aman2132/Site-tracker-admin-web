@@ -354,6 +354,17 @@ export async function updatePersonDetails(personId: string, changes: PersonDetai
   await updateDoc(doc(firebase().db, "people", personId), updates);
 }
 
+export async function getCrewContact(id: string, signal: AbortSignal): Promise<{ email: string; phone: string }> {
+  const user = firebase().auth.currentUser;
+  if (!user) throw new Error("Sign in again.");
+  const response = await fetch(`/api/people/contact?${new URLSearchParams({ id })}`, {
+    headers: { authorization: `Bearer ${await user.getIdToken()}` },
+    signal,
+  });
+  if (!response.ok) throw new Error("Could not load account contact details.");
+  return response.json();
+}
+
 /** 20 random characters. The person never sees it — they set their own through the reset email. */
 function throwawayPassword(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(20));

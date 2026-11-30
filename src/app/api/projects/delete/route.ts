@@ -13,13 +13,6 @@ const VALID_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export async function POST(request: Request) {
   try {
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) {
-      throw new HttpError(
-        500,
-        "Deletion isn't set up on the server: add SUPABASE_SERVICE_ROLE_KEY to .env.local and restart."
-      );
-    }
     const idToken = (request.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
     if (!idToken) throw new HttpError(401, "Sign in again.");
     await requireOwner(idToken);
@@ -30,7 +23,7 @@ export async function POST(request: Request) {
     }
 
     const deleteSites = Boolean(body.deleteSites);
-    const deleted = await deleteProjectCompletely(body.id, deleteSites, { idToken, serviceKey });
+    const deleted = await deleteProjectCompletely(body.id, deleteSites, { idToken });
     return Response.json({ deleted });
   } catch (error) {
     if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });

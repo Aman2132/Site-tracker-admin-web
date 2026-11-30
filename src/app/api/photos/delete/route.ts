@@ -12,17 +12,10 @@ import { HttpError, requireOwner } from "@/lib/serverAuth";
  * the file paths come from the stored record, never from the request.
  */
 const MAX_PER_REQUEST = 200;
-const VALID_ID = /^[A-Za-z0-9]{1,64}$/;
+const VALID_ID = /^(?:[A-Za-z0-9]{1,64}|r2_[0-9a-f]{64})$/;
 
 export async function POST(request: Request) {
   try {
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) {
-      throw new HttpError(
-        500,
-        "Photo deletion isn't set up on the server: add SUPABASE_SERVICE_ROLE_KEY to .env.local (no NEXT_PUBLIC_ prefix) and restart."
-      );
-    }
     const idToken = (request.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
     if (!idToken) throw new HttpError(401, "Sign in again.");
     await requireOwner(idToken);
@@ -39,7 +32,7 @@ export async function POST(request: Request) {
     const failed: { id: string; reason: string }[] = [];
     for (const id of ids) {
       try {
-        await deletePhotoCompletely(id, idToken, serviceKey);
+        await deletePhotoCompletely(id, idToken);
         deleted.push(id);
       } catch (error) {
         failed.push({ id, reason: error instanceof Error ? error.message : "Unknown error" });

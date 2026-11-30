@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, TextInput } from "./FormBits";
 import { attempt, useLiveStore } from "@/lib/store";
 import { describeChanges } from "@/lib/auditLog";
+import { getCrewContact } from "@/lib/admin";
 import type { CrewMember } from "@/types/domain";
 
 interface EditCrewDialogProps {
@@ -18,24 +19,48 @@ interface EditCrewDialogProps {
 
 export function EditCrewDialog({ person, open, onOpenChange }: EditCrewDialogProps) {
   if (!person) return null;
-  return <EditCrewForm key={person.id} person={person} open={open} onOpenChange={onOpenChange} />;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-0 overflow-hidden rounded-3xl p-0 sm:max-w-[480px]">
+        <EditCrewForm key={`${person.id}:${open}`} person={person} open={open} onClose={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function EditCrewForm({
   person,
   open,
-  onOpenChange,
+  onClose,
 }: {
   person: CrewMember;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
 }) {
   const { updatePersonDetails } = useLiveStore();
   const [jobTitle, setJobTitle] = useState(person.jobTitle || "");
   const [team, setTeam] = useState(person.team || "");
-  const [email, setEmail] = useState(person.email || "");
-  const [phone, setPhone] = useState(person.phone || "");
+  const [emailDraft, setEmailDraft] = useState<string>();
+  const [phoneDraft, setPhoneDraft] = useState<string>();
+  const [accountContact, setAccountContact] = useState<{ email: string; phone: string } | false>();
   const [busy, setBusy] = useState(false);
+
+  const needsContact = !person.email || !person.phone;
+  const loadingContact = needsContact && accountContact === undefined;
+  const savedEmail = person.email || (accountContact || undefined)?.email || "";
+  const savedPhone = person.phone || (accountContact || undefined)?.phone || "";
+  const email = emailDraft ?? savedEmail;
+  const phone = phoneDraft ?? savedPhone;
+
+  useEffect(() => {
+    if (!open || !needsContact) return;
+    const request = new AbortController();
+    getCrewContact(person.id, request.signal).then(
+      contact => { if (!request.signal.aborted) setAccountContact(contact); },
+      () => { if (!request.signal.aborted) setAccountContact(false); }
+    );
+    return () => request.abort();
+  }, [open, needsContact, person.id]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,8 +69,8 @@ function EditCrewForm({
     const changes = describeChanges([
       { label: "role", before: person.jobTitle, after: jobTitle.trim() },
       { label: "team", before: person.team, after: team.trim() },
-      { label: "email", before: person.email, after: email.trim() },
-      { label: "phone", before: person.phone, after: phone.trim() },
+      { label: "email", before: savedEmail, after: emailDraft?.trim() ?? savedEmail },
+      { label: "phone", before: savedPhone, after: phoneDraft?.trim() ?? savedPhone },
     ]);
 
     const success = await attempt(
@@ -54,8 +79,8 @@ function EditCrewForm({
         updatePersonDetails(person.id, {
           role: jobTitle.trim(),
           team: team.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
+          ...(emailDraft !== undefined && email.trim() !== savedEmail ? { email: email.trim() } : {}),
+          ...(phoneDraft !== undefined && phone.trim() !== savedPhone ? { phone: phone.trim() } : {}),
         }),
       { targetType: "person", targetId: person.id, changes }
     );
@@ -65,13 +90,12 @@ function EditCrewForm({
       toast.success("Crew details updated", {
         description: `Updated contact info and details for ${person.name}.`,
       });
-      onOpenChange(false);
+      onClose();
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden rounded-3xl p-0 sm:max-w-[480px]">
+    <>
         <DialogHeader className="border-b border-border p-6">
           <div className="flex items-center gap-3">
             <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-primary">
@@ -90,9 +114,10 @@ function EditCrewForm({
               <TextInput
                 id="edit-crew-email"
                 type="email"
-                placeholder="name@company.com"
+                placeholder={loadingContact && !person.email ? "Loading email…" : "name@company.com"}
+                disabled={loadingContact && !person.email}
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={e => setEmailDraft(e.target.value)}
               />
             </Field>
 
@@ -100,11 +125,15 @@ function EditCrewForm({
               <TextInput
                 id="edit-crew-phone"
                 type="tel"
-                placeholder="+977 98xxx xxxxx"
+                placeholder={loadingContact && !person.phone ? "Loading phone number…" : "+977 98xxx xxxxx"}
+                disabled={loadingContact && !person.phone}
                 value={phone}
-                onChange={e => setPhone(e.target.value)}
+                onChange={e => setPhoneDraft(e.target.value)}
               />
             </Field>
+            {needsContact && accountContact === false && (
+              <p role="status" className="text-sm text-muted-foreground">Could not check for contact details on the sign-in account.</p>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Job title" htmlFor="edit-crew-job">
@@ -128,7 +157,7 @@ function EditCrewForm({
           </div>
 
           <DialogFooter className="flex-row border-t border-border p-6">
-            <Button type="button" variant="outline" size="lg" className="flex-1 rounded-xl" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" size="lg" className="flex-1 rounded-xl" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" size="lg" className="flex-1 rounded-xl" disabled={busy}>
@@ -136,7 +165,6 @@ function EditCrewForm({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+    </>
   );
 }

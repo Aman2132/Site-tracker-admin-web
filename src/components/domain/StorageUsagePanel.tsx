@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 /** Bar colour by how full it is: calm, then a warning, then danger. */
 const tone = (fraction: number) => (fraction >= 0.9 ? "bg-danger" : fraction >= 0.7 ? "bg-warning" : "bg-primary");
 
-function Meter({ label, detail, bytes, limit, note }: { label: string; detail: string; bytes: number; limit: number; note?: string }) {
+function Meter({ label, detail, bytes, limit, note, reference = false }: { label: string; detail: string; bytes: number; limit: number; note?: string; reference?: boolean }) {
   const fraction = share(bytes, limit);
   return (
     <div className="space-y-1.5">
@@ -18,7 +18,7 @@ function Meter({ label, detail, bytes, limit, note }: { label: string; detail: s
         <div className="text-sm font-semibold">{label}</div>
         <div className="text-sm tabular-nums">
           <span className="font-semibold">{formatBytes(bytes)}</span>
-          <span className="text-muted-foreground"> of {formatLimit(limit)} · {formatShare(fraction)}</span>
+          <span className="text-muted-foreground">{reference ? ` · ${formatLimit(limit)} reference` : ` of ${formatLimit(limit)} · ${formatShare(fraction)}`}</span>
         </div>
       </div>
       <div
@@ -55,13 +55,35 @@ export function StorageUsagePanel() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          Free-plan allowances. {at ? `Checked ${new Date(at).toLocaleTimeString()}.` : busy ? "Checking…" : ""}
+          Current storage usage. {at ? `Checked ${new Date(at).toLocaleTimeString()}.` : busy ? "Checking…" : ""}
         </p>
         <Button variant="outline" size="sm" className="rounded-lg" onClick={() => void refresh()} disabled={busy}>
           {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />} Refresh
         </Button>
       </div>
 
+      {files?.r2 && (
+        <Meter
+          label="Cloudflare R2 photo files"
+          detail={`${files.r2.files.toLocaleString()} files · current bucket size`}
+          bytes={files.r2.bytes}
+          limit={LIMITS.r2PhotoFilesBytes}
+          note="The 10 GB reference is for comparison. R2 measures the free storage allowance over the billing month."
+          reference
+        />
+      )}
+      {files?.supabase && (
+        <Meter
+          label="Legacy Supabase photo files"
+          detail={`${files.supabase.files.toLocaleString()} files · includes retained migration copies`}
+          bytes={files.supabase.bytes}
+          limit={LIMITS.photoFilesBytes}
+        />
+      )}
+      {Object.entries(files?.errors ?? {}).map(([provider, error]) => (
+        <p className="text-sm text-muted-foreground" key={provider}>{provider === "r2" ? "Cloudflare R2" : "Legacy Supabase"}: {error}</p>
+      ))}
+      {filesError && <p className="text-sm text-muted-foreground">Photo files: {filesError}</p>}
       {error && <p className="text-sm font-medium text-danger">{error}</p>}
 
       {firebaseUsage && (
@@ -80,18 +102,6 @@ export function StorageUsagePanel() {
             limit={LIMITS.realtimeBytes}
           />
         </>
-      )}
-
-      {files ? (
-        <Meter
-          label="Photo files (originals and thumbnails)"
-          detail={`${files.files.toLocaleString()} files · exact`}
-          bytes={files.bytes}
-          limit={LIMITS.photoFilesBytes}
-          note="Deleting a photo from the Photos tab frees this space."
-        />
-      ) : (
-        filesError && <p className="text-sm text-muted-foreground">Photo files: {filesError}</p>
       )}
 
       {biggest.length > 0 && (

@@ -60,7 +60,7 @@ export const KIND_INFO: Record<CleanupKind, KindInfo> = {
   },
   orphans: {
     title: "Orphan files",
-    removes: "Files in the photo store that no photo record points to (failed uploads, test leftovers). Files under an hour old are never touched.",
+    removes: "Files that no photo record points to. Recent uploads are skipped. Supabase rollback copies are kept when R2 is configured.",
     loses: "Nothing that the app shows: these files have no record, so no photo links to them.",
     usesAge: false,
     frees: "photo files",
@@ -98,15 +98,15 @@ export const KIND_INFO: Record<CleanupKind, KindInfo> = {
 export interface BucketFile {
   path: string;
   size: number;
-  /** When the file store created it, epoch ms; absent when it doesn't say. */
+  /** When the store last wrote it, epoch ms. Absent when the store doesn't say. */
   createdAt?: number;
 }
 
 /**
- * Files nothing points to. A file with no known creation time is never an orphan:
+ * Files nothing points to. A file with no known timestamp is never an orphan:
  * without knowing it is old, it could be an upload that is still being saved.
  */
-export function findOrphans(files: BucketFile[], referenced: Set<string>, now: number, minAgeMs = MIN_ORPHAN_AGE_MS): BucketFile[] {
+export function findOrphans<T extends BucketFile>(files: T[], referenced: Set<string>, now: number, minAgeMs = MIN_ORPHAN_AGE_MS): T[] {
   return files.filter(file => !referenced.has(file.path) && file.createdAt != null && now - file.createdAt >= minAgeMs);
 }
 
@@ -126,6 +126,8 @@ export interface CleanupPreview {
   scopeLabel?: string | null;
   /** How many records (or files) would be deleted. */
   count: number;
+  /** False when previewing more records than one response can summarize. */
+  countExact?: boolean;
   /** Space freed: exact for files, estimated for Firestore documents; null when unknown. */
   bytes: number | null;
   bytesExact: boolean;

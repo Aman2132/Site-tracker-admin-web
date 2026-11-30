@@ -58,8 +58,8 @@ async function requireRole(idToken: string, roles: string[], refusal: string): P
 }
 
 /** Resolves with the owner's uid, or throws an HttpError (401 not signed in, 403 not an owner). */
-export const requireOwner = (idToken: string) =>
-  requireRole(idToken, ["owner", "superadmin"], "Only an active owner can delete photos.");
+export const requireOwner = (idToken: string, refusal = "Only an active owner can delete photos.") =>
+  requireRole(idToken, ["owner", "superadmin"], refusal);
 
 /** Same, for the superadmin only (bulk cleanup, deleting accounts and sites). */
 export const requireSuperadmin = (idToken: string, refusal = "Only the superadmin can run a cleanup.") =>

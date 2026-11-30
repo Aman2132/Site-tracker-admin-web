@@ -102,6 +102,7 @@ export function GoogleCrewMap({
 
     for (const [id, marker] of markers) {
       if (!located.some(p => p.id === id)) {
+        if (info.getContent() === popups.get(id)) info.close();
         detach(marker);
         markers.delete(id);
         popups.delete(id);
@@ -112,15 +113,21 @@ export function GoogleCrewMap({
       // A marker is anchored by its bottom edge; shifting the pin down half its height centres it on the spot.
       const content = pinElement(person);
       content.style.transform = "translateY(50%)";
-      popups.set(person.id, popupFor(person, siteNamesFor(person, sites)));
+      const popup = popupFor(person, siteNamesFor(person, sites));
+      const previous = popups.get(person.id);
+      if (!previous?.isEqualNode(popup)) {
+        popups.set(person.id, popup);
+        // Keep the directions destination current even while the popup is open.
+        if (previous && info.getContent() === previous) info.setContent(popup);
+      }
 
       const existing = markers.get(person.id);
       if (existing) {
         existing.position = position;
         existing.content = content;
       } else {
-        const marker = new google.maps.marker.AdvancedMarkerElement({ map, position, content, title: person.name });
-        marker.addListener("gmp-click", () => {
+        const marker = new google.maps.marker.AdvancedMarkerElement({ map, position, content, title: person.name, gmpClickable: true });
+        marker.addEventListener("gmp-click", () => {
           const popup = popups.get(person.id);
           if (!popup) return;
           info.setContent(popup);

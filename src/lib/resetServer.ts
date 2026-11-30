@@ -1,10 +1,9 @@
 import { deleteMatching, deletePersonCompletely, deleteSiteCompletely, type DeleteContext } from "./accountsServer";
 import { adminAuth, adminDb, adminRtdb } from "./firebaseAdmin";
-import { storagePathFromUrl } from "./photoFiles";
-import { deletePhotoCompletely } from "./photoServer";
+import { deletePhotoCompletely, findUnreferencedPhotoFiles } from "./photoServer";
 import { BULK_KINDS, isKeptRole, type BulkKind, type ResetPerson, type ResetPreview, type ResetStep } from "./reset";
 import { HttpError } from "./serverAuth";
-import { deleteFiles, listBucketFiles } from "./storage";
+import { deleteFiles } from "./storage";
 
 /**
  * Server-only. The "Reset all data" feature: reads everything that could be
@@ -128,7 +127,7 @@ export async function runStep(input: StepInput, actorUid: string, ctx: DeleteCon
   const db = adminDb();
   switch (input.step) {
     case "photos":
-      return eachId(input.ids, id => deletePhotoCompletely(id, ctx.idToken, ctx.serviceKey));
+      return eachId(input.ids, id => deletePhotoCompletely(id, ctx.idToken));
 
     case "people": {
       const kept = await keptPersonIds();
@@ -170,27 +169,9 @@ export async function runStep(input: StepInput, actorUid: string, ctx: DeleteCon
     }
 
     case "files": {
-      // Files in the photo store that no remaining photo record points to.
-      const [files, records] = await Promise.all([
-        listBucketFiles(ctx.serviceKey),
-        db.collection("photos").select("uri", "thumbUrl").get(),
-      ]);
-      const referenced = new Set<string>();
-      for (const doc of records.docs) {
-        for (const url of [asText(doc.get("uri")), asText(doc.get("thumbUrl"))]) {
-          const path = url && storagePathFromUrl(url);
-          if (path) referenced.add(path);
-        }
-      }
-      // Records exist but none maps into this store: the URL mapping is wrong, and "everything is leftover" would wipe real photos.
-      if (records.size > 0 && referenced.size === 0) {
-        throw new HttpError(409, "Photo records exist but none of them point to this photo store, so no file can be safely called leftover.");
-      }
-      const leftover = files.filter(file => !referenced.has(file.path));
+      const leftover = await findUnreferencedPhotoFiles(ctx.idToken, Date.now());
       const batch = leftover.slice(0, FILES_PER_REQUEST);
-      for (let i = 0; i < batch.length; i += 50) {
-        await deleteFiles(batch.slice(i, i + 50).map(file => file.path), ctx.serviceKey);
-      }
+      await deleteFiles(batch);
       return { deleted: batch.length, remaining: leftover.length - batch.length, failed: [] };
     }
   }
