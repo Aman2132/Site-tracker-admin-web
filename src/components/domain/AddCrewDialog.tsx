@@ -84,7 +84,7 @@ export function AddCrewDialog({
     setBusy(true);
     // A rotating colour so neighbours in the list are easy to tell apart.
     const result = await attempt("Creating the account", () =>
-      inviteCrew({ ...form, email: form.email.trim(), name: form.name.trim(), color: CREW_COLORS[crew.length % CREW_COLORS.length] }),
+      inviteCrew({ ...form, email: form.email.trim(), name: form.name.trim(), jobTitle: form.jobTitle.trim(), color: CREW_COLORS[crew.length % CREW_COLORS.length] }),
       {
         targetType: "person",
         note: `${form.name.trim()} <${form.email.trim()}> as ${form.appRole}`,
@@ -207,7 +207,13 @@ export function AddCrewDialog({
                         </SelectCard>
                       )}
                     </div>
-                    <Field label="Job title">
+                    <Field label="Job title" htmlFor="crew-job-title" hint="Enter a custom role or choose a suggestion below.">
+                      <TextInput
+                        id="crew-job-title"
+                        placeholder="e.g. Project manager"
+                        value={form.jobTitle}
+                        onChange={e => set("jobTitle", e.target.value)}
+                      />
                       <div className="flex flex-wrap gap-2">
                         {JOB_TITLES.map(t => (
                           <ChoiceChip key={t} selected={form.jobTitle === t} onClick={() => set("jobTitle", t)}>
