@@ -146,14 +146,14 @@ function FullImage({ photo }: { photo: SitePhoto }) {
       onClick={e => e.stopPropagation()}
     >
       {/* Thumbnail is already cached by the grid, so it paints instantly. */}
-      <Image src={photo.thumbUrl} alt="" fill sizes="100vw" className="object-cover" priority />
+      <Image src={photo.thumbUrl} alt="" fill sizes="100vw" className="object-contain" priority />
       <Image
         src={photo.fullUrl}
         alt={photo.task}
         fill
         sizes="100vw"
         onLoad={() => setFullLoaded(true)}
-        className={cn("object-cover transition-opacity duration-500", fullLoaded ? "opacity-100" : "opacity-0")}
+        className={cn("object-contain transition-opacity duration-500", fullLoaded ? "opacity-100" : "opacity-0")}
       />
       <AnimatePresence>
         {!fullLoaded && (
