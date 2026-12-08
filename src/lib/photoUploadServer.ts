@@ -1,4 +1,5 @@
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { createHash } from "node:crypto";
 import type { DocumentSnapshot } from "firebase-admin/firestore";
 
 import { adminAuth, adminDb } from "./firebaseAdmin";
@@ -8,13 +9,13 @@ import {
 } from "./photoUpload";
 import { signUploadObject } from "./photoUploadSigning";
 import { r2PhotoStore } from "./r2Storage";
+import { logPhotoUpload, uploadErrorCode, uploadProfileDiagnostic, type UploadTrace } from "./photoUploadDiagnostics";
 
 type PhotoStore = ReturnType<typeof r2PhotoStore>;
-const ROLES = new Set(["worker", "owner", "superadmin"]);
-
-function requireActive(profile: DocumentSnapshot) {
-  const role = profile.get("appRole");
-  if (!profile.exists || !ROLES.has(role) || profile.get("active") === false) {
+function requireActive(profile: DocumentSnapshot, trace: UploadTrace) {
+  const diagnostic = uploadProfileDiagnostic(profile.exists, profile.get("appRole"), profile.get("active"));
+  logPhotoUpload(trace, "profile_checked", diagnostic);
+  if (diagnostic.reason) {
     throw new PhotoUploadError(403, "Only active Site Tracker users can upload photos.");
   }
 }
@@ -30,9 +31,10 @@ function alreadyHandled(uid: string, photo: DocumentSnapshot, tombstone: Documen
   return photo.exists || tombstone.exists;
 }
 
-async function requirePhotoAccount(token: string): Promise<string> {
+async function requirePhotoAccount(token: string, trace: UploadTrace): Promise<string> {
   const configuredProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   if (configuredProject && configuredProject !== process.env.FIREBASE_ADMIN_PROJECT_ID) {
+    logPhotoUpload(trace, "configuration_rejected", { reason: "firebase_projects_do_not_match" });
     throw new PhotoUploadError(500, "Firebase Admin is not configured for the Site Tracker project.");
   }
   const auth = adminAuth();
@@ -40,7 +42,8 @@ async function requirePhotoAccount(token: string): Promise<string> {
     // Uses this Firebase project as the audience and rejects revoked or disabled accounts.
     const claims = await auth.verifyIdToken(token, true);
     return claims.uid;
-  } catch {
+  } catch (error) {
+    logPhotoUpload(trace, "token_rejected", { code: uploadErrorCode(error) });
     throw new PhotoUploadError(401, "Sign in again before uploading photos.");
   }
 }
@@ -78,24 +81,38 @@ async function requireStoredObject(store: PhotoStore, object: UploadObject): Pro
   }
 }
 
-export async function handlePhotoUpload(token: string, body: unknown) {
+export async function handlePhotoUpload(token: string, body: unknown, trace: UploadTrace = { requestId: "direct", stage: "parse_request" }) {
+  trace.stage = "parse_request";
   const request = parseUploadRequest(body);
-  const uid = await requirePhotoAccount(token);
+  trace.action = request.action;
+  trace.stage = "verify_account";
+  const uid = await requirePhotoAccount(token, trace);
+  trace.account = createHash("sha256").update(uid).digest("hex").slice(0, 12);
+  logPhotoUpload(trace, "account_verified");
+  trace.stage = "resolve_capture";
   const id = photoDocumentId(uid, request.capture.captureId);
+  trace.stage = "read_profile";
   const db = adminDb();
   const profile = db.collection("people").doc(uid);
   const photo = db.collection("photos").doc(id);
   const tombstone = db.collection("deletedPhotos").doc(id);
   const [profileNow, photoNow, tombstoneNow] = await db.getAll(profile, photo, tombstone);
-  requireActive(profileNow);
-  if (alreadyHandled(uid, photoNow, tombstoneNow)) return { completed: true };
+  trace.stage = "authorize_profile";
+  requireActive(profileNow, trace);
+  if (alreadyHandled(uid, photoNow, tombstoneNow)) {
+    logPhotoUpload(trace, "already_completed");
+    return { completed: true };
+  }
 
+  trace.stage = "configure_storage";
   const store = r2PhotoStore();
+  trace.stage = "validate_upload_window";
   const window = request.action === "prepare" ? currentUploadWindow() : request.uploadWindow;
   assertUploadWindow(window);
   const { original, thumbnail } = uploadObjects(uid, request.capture, window);
 
   if (request.action === "prepare") {
+    trace.stage = "sign_upload";
     const [originalUrl, thumbnailUrl] = await Promise.all([
       signUploadObject(store.client, store.bucket, original),
       thumbnail && signUploadObject(store.client, store.bucket, thumbnail),
@@ -103,14 +120,16 @@ export async function handlePhotoUpload(token: string, body: unknown) {
     return { uploadWindow: window, original: originalUrl, ...(thumbnailUrl && { thumbnail: thumbnailUrl }) };
   }
 
+  trace.stage = "verify_uploaded_files";
   await Promise.all([
     requireStoredObject(store, original),
     thumbnail && requireStoredObject(store, thumbnail),
   ]);
 
+  trace.stage = "save_photo";
   await db.runTransaction(async transaction => {
     const [person, latestPhoto, latestTombstone] = await transaction.getAll(profile, photo, tombstone);
-    requireActive(person);
+    requireActive(person, trace);
     if (alreadyHandled(uid, latestPhoto, latestTombstone)) return;
     // Keep the final write in the lifetime protected by the dashboard orphan-cleanup grace period.
     assertUploadWindow(window);
