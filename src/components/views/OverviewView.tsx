@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BatteryLow, CalendarCheck2, Clock3, FolderKanban, ImageIcon, MailQuestion, Plus, Timer, UserPlus, Users } from "lucide-react";
+import { ArrowRight, BatteryLow, CalendarCheck2, ChevronLeft, ChevronRight, Clock3, FolderKanban, ImageIcon, MailQuestion, Plus, Timer, UserPlus, Users } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -21,7 +21,7 @@ import { useDialogs } from "@/components/layout/DialogsProvider";
 import { CountUp, Stagger, StaggerItem } from "@/components/motion";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatHours, hourOfDay, plural } from "@/lib/format";
-import { attendanceFor, dailyStats, hoursOnDay, isOnShift, lastNDays, needsAttention, presenceCounts } from "@/lib/insights";
+import { attendanceFor, dailyStats, hoursOnDay, isOnShift, lastNDays, needsAttention, OVERVIEW_SITES_PER_PAGE, presenceCounts, prioritizeSitesByOnSite } from "@/lib/insights";
 import { DAY, dayStart } from "@/lib/time";
 import { useLiveStore, useNow } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,56 @@ function greeting(now: number) {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
+function SitePagination({
+  page,
+  totalPages,
+  totalItems,
+  pageSize,
+  onPageChange,
+}: {
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  const start = page * pageSize + 1;
+  const end = Math.min(totalItems, (page + 1) * pageSize);
+  return (
+    <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+      <span>
+        Showing {start}–{end} of {totalItems}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 rounded-lg px-2.5"
+          disabled={page === 0}
+          onClick={() => onPageChange(page - 1)}
+        >
+          <ChevronLeft className="size-3.5" /> Prev
+        </Button>
+        <span className="px-1.5 font-semibold text-foreground tabular-nums">
+          {page + 1} / {totalPages}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 rounded-lg px-2.5"
+          disabled={page >= totalPages - 1}
+          onClick={() => onPageChange(page + 1)}
+        >
+          Next <ChevronRight className="size-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function OverviewView() {
   // Admin accounts aren't crew: every headcount on this page is the working roster.
   const { roster: crew, sites, sessions, photos, events } = useLiveStore();
@@ -47,6 +97,8 @@ export function OverviewView() {
   const admin = useAdmin();
   const [range, setRange] = useState<"7" | "14">("7");
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
+  const [heroPage, setHeroPage] = useState(0);
+  const [stripPage, setStripPage] = useState(0);
 
   const stats = useMemo(() => {
     const days = dailyStats(sessions, photos, 14);
@@ -78,6 +130,49 @@ export function OverviewView() {
   const chartDays = range === "7" ? stats.days.slice(7) : stats.days;
   const recentPhotos = photos.slice(0, 6);
   const weekStart = lastNDays(7)[0];
+
+  const heroSites = useMemo(
+    () =>
+      prioritizeSitesByOnSite(
+        sites
+          .filter(s => s.status !== "completed")
+          .map(site => ({
+            site,
+            hereCount: onShift.filter(c => c.currentSiteId === site.id).length,
+            assignedCount: crew.filter(c => c.siteIds.includes(site.id) && c.status !== "deactivated").length,
+          }))
+      ),
+    [sites, onShift, crew]
+  );
+  const heroTotalPages = Math.max(1, Math.ceil(heroSites.length / OVERVIEW_SITES_PER_PAGE));
+  const safeHeroPage = Math.min(heroPage, heroTotalPages - 1);
+  const pagedHeroSites = heroSites.slice(
+    safeHeroPage * OVERVIEW_SITES_PER_PAGE,
+    (safeHeroPage + 1) * OVERVIEW_SITES_PER_PAGE
+  );
+
+  const todaySites = useMemo(
+    () =>
+      prioritizeSitesByOnSite(
+        sites.map(site => {
+          const here = onShift.filter(c => c.currentSiteId === site.id);
+          return {
+            site,
+            here,
+            hereCount: here.length,
+            assignedCount: crew.filter(c => c.siteIds.includes(site.id) && c.status !== "deactivated").length,
+            hoursToday: hoursOnDay(sessions.filter(s => s.siteId === site.id), dayStart(now)),
+          };
+        })
+      ),
+    [sites, onShift, crew, sessions, now]
+  );
+  const stripTotalPages = Math.max(1, Math.ceil(todaySites.length / OVERVIEW_SITES_PER_PAGE));
+  const safeStripPage = Math.min(stripPage, stripTotalPages - 1);
+  const pagedTodaySites = todaySites.slice(
+    safeStripPage * OVERVIEW_SITES_PER_PAGE,
+    (safeStripPage + 1) * OVERVIEW_SITES_PER_PAGE
+  );
 
   const perSite = sites
     .map(s => ({
@@ -141,42 +236,43 @@ export function OverviewView() {
               </div>
               <PresenceBar counts={counts} className="mt-6" />
 
-              {/* Per-site breakdown: on shift there now, out of everyone assigned there. */}
+              {/* Per-site breakdown: active sites with crew on site first, 5 per page. */}
               <div className="mt-6 grid gap-2.5">
-                {sites
-                  .filter(s => s.status !== "completed")
-                  .map((s, i) => {
-                    const hereCount = onShiftAt(s.id).length;
-                    const assignedCount = crew.filter(c => c.siteIds.includes(s.id) && c.status !== "deactivated").length;
-                    return (
-                      <motion.div
-                        key={s.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.5 + i * 0.08 }}
-                      >
-                        <Link
-                          href={`/sites/${s.id}`}
-                          className="flex items-center gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted"
-                        >
-                          <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold">{s.name}</span>
-                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
-                              <span
-                                className="block h-full rounded-full"
-                                style={{ width: `${(hereCount / Math.max(assignedCount, 1)) * 100}%`, backgroundColor: s.color }}
-                              />
-                            </span>
-                          </span>
-                          <span className="text-sm whitespace-nowrap text-muted-foreground">
-                            <b className="text-lg text-foreground">{hereCount}</b> / {assignedCount}
-                          </span>
-                        </Link>
-                      </motion.div>
-                    );
-                  })}
+                {pagedHeroSites.map(({ site: s, hereCount, assignedCount }, i) => (
+                  <motion.div
+                    key={s.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.04 }}
+                  >
+                    <Link
+                      href={`/sites/${s.id}`}
+                      className="flex items-center gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted"
+                    >
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{s.name}</span>
+                        <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
+                          <span
+                            className="block h-full rounded-full"
+                            style={{ width: `${(hereCount / Math.max(assignedCount, 1)) * 100}%`, backgroundColor: s.color }}
+                          />
+                        </span>
+                      </span>
+                      <span className="text-sm whitespace-nowrap text-muted-foreground">
+                        <b className="text-lg text-foreground">{hereCount}</b> / {assignedCount}
+                      </span>
+                    </Link>
+                  </motion.div>
+                ))}
               </div>
+              <SitePagination
+                page={safeHeroPage}
+                totalPages={heroTotalPages}
+                totalItems={heroSites.length}
+                pageSize={OVERVIEW_SITES_PER_PAGE}
+                onPageChange={setHeroPage}
+              />
             </div>
           </div>
 
@@ -299,37 +395,39 @@ export function OverviewView() {
             }
           >
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-              {sites.map((site, i) => {
-                const here = onShiftAt(site.id);
-                const assigned = crew.filter(c => c.siteIds.includes(site.id) && c.status !== "deactivated").length;
-                const hoursToday = hoursOnDay(sessions.filter(s => s.siteId === site.id), dayStart(now));
-                return (
-                  <motion.div key={site.id} whileHover={{ y: -3 }} transition={{ type: "spring", stiffness: 400, damping: 26 }}>
-                    <Link
-                      href={`/sites/${site.id}`}
-                      className="group block rounded-2xl border border-border p-4 transition-shadow hover:shadow-lift"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="size-2.5 rounded-full" style={{ backgroundColor: site.color }} />
-                        <span className="text-[11px] font-bold text-faint">{site.code}</span>
-                      </div>
-                      <div className="mt-3 line-clamp-1 font-bold">{site.name}</div>
-                      <div className="text-xs text-muted-foreground">{site.manager || site.code}</div>
-                      <div className="mt-4 flex items-end justify-between">
-                        <div>
-                          <div className="text-2xl font-semibold tracking-tight">
-                            <CountUp value={here.length} duration={0.8 + i * 0.1} />
-                            <span className="text-sm font-semibold text-muted-foreground"> / {assigned}</span>
-                          </div>
-                          <div className="text-[11px] font-semibold text-muted-foreground">on site · {formatHours(hoursToday)} today</div>
+              {pagedTodaySites.map(({ site, here, assignedCount, hoursToday }, i) => (
+                <motion.div key={site.id} whileHover={{ y: -3 }} transition={{ type: "spring", stiffness: 400, damping: 26 }}>
+                  <Link
+                    href={`/sites/${site.id}`}
+                    className="group block rounded-2xl border border-border p-4 transition-shadow hover:shadow-lift"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: site.color }} />
+                      <span className="text-[11px] font-bold text-faint">{site.code}</span>
+                    </div>
+                    <div className="mt-3 line-clamp-1 font-bold">{site.name}</div>
+                    <div className="text-xs text-muted-foreground">{site.manager || site.code}</div>
+                    <div className="mt-4 flex items-end justify-between">
+                      <div>
+                        <div className="text-2xl font-semibold tracking-tight">
+                          <CountUp value={here.length} duration={0.8 + i * 0.1} />
+                          <span className="text-sm font-semibold text-muted-foreground"> / {assignedCount}</span>
                         </div>
-                        <AvatarStack people={here} max={3} size="xs" />
+                        <div className="text-[11px] font-semibold text-muted-foreground">on site · {formatHours(hoursToday)} today</div>
                       </div>
-                    </Link>
-                  </motion.div>
-                );
-              })}
+                      <AvatarStack people={here} max={3} size="xs" />
+                    </div>
+                  </Link>
+                </motion.div>
+              ))}
             </div>
+            <SitePagination
+              page={safeStripPage}
+              totalPages={stripTotalPages}
+              totalItems={todaySites.length}
+              pageSize={OVERVIEW_SITES_PER_PAGE}
+              onPageChange={setStripPage}
+            />
           </Panel>
         </StaggerItem>
 

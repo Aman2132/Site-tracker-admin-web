@@ -1,7 +1,7 @@
 "use client";
 
 import { describeFields } from "@/lib/auditLog";
-import { ArrowLeft, ArrowRight, Building2, HardHat, Loader2, Mail, MailCheck, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, ClipboardCheck, HardHat, Loader2, Mail, MailCheck, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -193,11 +193,22 @@ export function AddCrewDialog({
 
                 {step === 1 && (
                   <>
-                    <div className={cn("grid gap-3", isSuperadmin && "grid-cols-2")}>
+                    <div className={cn("grid gap-3", isSuperadmin ? "grid-cols-3" : "grid-cols-2")}>
                       <SelectCard selected={form.appRole === "worker"} onClick={() => set("appRole", "worker")}>
                         <HardHat className="size-5 text-warning" />
                         <div className="mt-2 font-bold">Worker</div>
                         <p className="mt-0.5 text-xs text-muted-foreground">Shares location, takes geotagged photos.</p>
+                      </SelectCard>
+                      <SelectCard
+                        selected={form.appRole === "supervisor"}
+                        onClick={() => {
+                          set("appRole", "supervisor");
+                          if (form.jobTitle === "Mason") set("jobTitle", "Supervisor");
+                        }}
+                      >
+                        <ClipboardCheck className="size-5 text-success" />
+                        <div className="mt-2 font-bold">Supervisor</div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">Field worker + Inventory tab access.</p>
                       </SelectCard>
                       {isSuperadmin && (
                         <SelectCard selected={form.appRole === "owner"} onClick={() => set("appRole", "owner")}>
@@ -269,7 +280,7 @@ export function AddCrewDialog({
                       <div className="min-w-0">
                         <div className="truncate text-lg font-semibold">{form.name}</div>
                         <div className="truncate text-sm text-muted-foreground">
-                          {form.jobTitle} · {form.team} · {form.appRole === "owner" ? "Admin" : "Worker"}
+                          {form.jobTitle} · {form.team} · {form.appRole === "owner" ? "Admin" : form.appRole === "supervisor" ? "Supervisor" : "Worker"}
                         </div>
                       </div>
                     </div>

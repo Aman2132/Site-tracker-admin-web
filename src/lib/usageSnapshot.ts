@@ -13,6 +13,7 @@ import {
 
 /** The collections the app uses. The audit log is superadmin-only, so a plain admin sees it as unavailable. */
 const COLLECTIONS = ["people", "sites", "sessions", "photos", "events", "inventory", "adminAudit", "adminViews", "pushTokens"];
+const SUPERADMIN_COLLECTIONS = new Set(["adminAudit", "adminViews"]);
 /** Documents read per collection to average their size. */
 const SAMPLE = 10;
 /** Where the last measured average sizes are kept, so a refresh usually costs only the counts. */
@@ -51,12 +52,15 @@ export interface FirebaseUsage {
  * average size is re-sampled only the first time or when its size changed a
  * lot; otherwise the remembered average is reused, so a refresh is ~8 reads.
  */
-export async function loadFirebaseUsage(): Promise<FirebaseUsage> {
+export async function loadFirebaseUsage(options: { includeSuperadmin?: boolean } = {}): Promise<FirebaseUsage> {
   const { db, rtdb } = firebase();
   const saved = readAverages();
   let reads = 0;
   const collections = await Promise.all(
     COLLECTIONS.map(async (name): Promise<CollectionUsage> => {
+      if (!options.includeSuperadmin && SUPERADMIN_COLLECTIONS.has(name)) {
+        return { name, count: 0, avgBytes: 0, bytes: 0, sampled: 0, unavailable: true };
+      }
       try {
         const count = (await getCountFromServer(collection(db, name))).data().count;
         reads += Math.max(1, Math.ceil(count / 1000));

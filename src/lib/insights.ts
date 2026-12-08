@@ -177,3 +177,20 @@ export function needsAttention(crew: CrewMember[]): AttentionItem[] {
   }
   return items;
 }
+
+export const OVERVIEW_SITES_PER_PAGE = 5;
+
+/**
+ * Orders sites so those with crew currently on site appear first (most active
+ * first), then by assigned crew count, then alphabetically by site name.
+ */
+export function prioritizeSitesByOnSite<T extends { site: { name: string }; hereCount: number; assignedCount: number }>(
+  items: T[]
+): T[] {
+  return [...items].sort(
+    (a, b) =>
+      b.hereCount - a.hereCount ||
+      b.assignedCount - a.assignedCount ||
+      a.site.name.localeCompare(b.site.name)
+  );
+}

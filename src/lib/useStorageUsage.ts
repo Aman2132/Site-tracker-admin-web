@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
+import { useIsSuperadmin } from "@/components/auth/AuthProvider";
+
 import type { PhotoStorageUsage } from "./storage";
 import { loadFirebaseUsage, loadPhotoFilesUsage, type FirebaseUsage } from "./usageSnapshot";
 
@@ -28,6 +30,7 @@ const SNAPSHOT_KEY = "storage-usage-snapshot-v2";
 let state = EMPTY;
 let restored = false;
 let inflight: Promise<void> | null = null;
+let lastIncludeSuperadmin: boolean | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: Partial<StorageUsageState>) {
@@ -56,10 +59,11 @@ function persist() {
 }
 
 /** Reads everything again. Calls made while a read is running share it. */
-export function refreshStorageUsage(): Promise<void> {
+export function refreshStorageUsage(includeSuperadmin = lastIncludeSuperadmin ?? false): Promise<void> {
   if (inflight) return inflight;
+  lastIncludeSuperadmin = includeSuperadmin;
   set({ busy: true });
-  inflight = Promise.allSettled([loadFirebaseUsage(), loadPhotoFilesUsage()])
+  inflight = Promise.allSettled([loadFirebaseUsage({ includeSuperadmin }), loadPhotoFilesUsage()])
     .then(([fb, ph]) => {
       // A failed half keeps its previous numbers, so one slow service doesn't blank the other.
       set({
@@ -84,9 +88,12 @@ const subscribe = (listener: () => void) => {
 /** The shared numbers, re-read first if they are older than `maxAgeMs`. */
 export function useStorageUsage(maxAgeMs: number) {
   const snapshot = useSyncExternalStore(subscribe, () => state, () => EMPTY);
+  const isSuperadmin = useIsSuperadmin();
   useEffect(() => {
     restore();
-    if (state.at == null || Date.now() - state.at > maxAgeMs) void refreshStorageUsage();
-  }, [maxAgeMs]);
-  return { ...snapshot, refresh: refreshStorageUsage };
+    if (state.at == null || Date.now() - state.at > maxAgeMs || (isSuperadmin && lastIncludeSuperadmin === false)) {
+      void refreshStorageUsage(isSuperadmin);
+    }
+  }, [maxAgeMs, isSuperadmin]);
+  return { ...snapshot, refresh: () => refreshStorageUsage(isSuperadmin) };
 }

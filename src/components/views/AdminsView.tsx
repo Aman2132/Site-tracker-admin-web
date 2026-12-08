@@ -1,13 +1,14 @@
 "use client";
 
 import { describeChanges } from "@/lib/auditLog";
-import { Loader2, ShieldCheck, ShieldOff } from "lucide-react";
+import { ClipboardCheck, HardHat, Loader2, ShieldCheck, UserCog } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useAdmin } from "@/components/auth/AuthProvider";
 import { SuperadminOnly } from "@/components/auth/AuthGate";
+import { SelectCard } from "@/components/domain/FormBits";
 import { PageHeader } from "@/components/domain/PageHeader";
 import { PersonAvatar } from "@/components/domain/PersonAvatar";
 import { StatusChip } from "@/components/domain/StatusDot";
@@ -18,7 +19,8 @@ import { attempt, useLiveStore } from "@/lib/store";
 
 import type { CrewMember } from "@/types/domain";
 
-const ROLE_ORDER = { superadmin: 0, owner: 1, worker: 2 } as const;
+const ROLE_ORDER = { superadmin: 0, owner: 1, supervisor: 2, worker: 3 } as const;
+type AssignableRole = "owner" | "supervisor" | "worker";
 
 export function AdminsView() {
   return (
@@ -32,6 +34,7 @@ function Admins() {
   const { crew, setAppRole } = useLiveStore();
   const me = useAdmin().uid;
   const [pending, setPending] = useState<CrewMember | null>(null);
+  const [nextRole, setNextRole] = useState<AssignableRole>("worker");
   const [busy, setBusy] = useState(false);
 
   const rows = useMemo(
@@ -39,19 +42,25 @@ function Admins() {
     [crew]
   );
 
-  const grant = pending?.appRole === "worker";
+  const openRoleDialog = (person: CrewMember) => {
+    setPending(person);
+    setNextRole(person.appRole === "owner" ? "owner" : person.appRole === "supervisor" ? "supervisor" : "worker");
+  };
+
   const confirm = async () => {
-    if (!pending) return;
+    if (!pending || nextRole === pending.appRole) {
+      setPending(null);
+      return;
+    }
     setBusy(true);
-    const role = grant ? "owner" : "worker";
-    const done = await attempt(grant ? "Granting admin" : "Revoking admin", () => setAppRole(pending.id, role), {
+    const done = await attempt(`Changing role for ${pending.name}`, () => setAppRole(pending.id, nextRole), {
       targetType: "person",
       targetId: pending.id,
-      changes: describeChanges([{ label: "role", before: pending.appRole === "owner" ? "admin" : "worker", after: role === "owner" ? "admin" : "worker" }]),
+      changes: describeChanges([{ label: "role", before: roleLabel(pending.appRole), after: roleLabel(nextRole) }]),
     });
     setBusy(false);
     if (!done) return;
-    toast.success(grant ? `${pending.name} is now an admin` : `${pending.name} is now a worker`, {
+    toast.success(`${pending.name} is now ${roleLabel(nextRole)}`, {
       description: "Takes effect next time they open the app or dashboard.",
     });
     setPending(null);
@@ -59,7 +68,7 @@ function Admins() {
 
   return (
     <>
-      <PageHeader title="Admins" description="Who can use the dashboard and the owner screens in the app. Only you can change this." />
+      <PageHeader title="Roles & Access" description="Manage who has Admin, Supervisor (inventory), or Worker access. Only you can grant Admin." />
 
       <div className="surface overflow-hidden rounded-2xl">
         <div className="overflow-x-auto scrollbar-thin">
@@ -97,10 +106,9 @@ function Admins() {
                         className="rounded-lg"
                         disabled={locked}
                         title={locked ? "The superadmin role can't be changed here." : undefined}
-                        onClick={() => setPending(p)}
+                        onClick={() => openRoleDialog(p)}
                       >
-                        {p.appRole === "worker" ? <ShieldCheck /> : <ShieldOff />}
-                        {p.appRole === "worker" ? "Grant admin" : "Revoke admin"}
+                        <UserCog /> Change role
                       </Button>
                     </td>
                   </tr>
@@ -112,21 +120,46 @@ function Admins() {
       </div>
 
       <Dialog open={pending != null} onOpenChange={open => !open && !busy && setPending(null)}>
-        <DialogContent className="rounded-xl p-6 sm:max-w-[440px]">
-          <DialogTitle className="text-lg font-semibold">
-            {grant ? `Make ${pending?.name} an admin?` : `Remove ${pending?.name}'s admin access?`}
-          </DialogTitle>
+        <DialogContent className="rounded-xl p-6 sm:max-w-[480px]">
+          <DialogTitle className="text-lg font-semibold">Change role for {pending?.name}</DialogTitle>
           <DialogDescription>
-            {grant
-              ? "Admins see everyone on the map, every photo, can manage sites and crew, and can use this dashboard."
-              : "They lose the dashboard and the owner screens, and get the worker app."}
+            Choose what this person can access in the Android app and dashboard.
           </DialogDescription>
+          <div className="mt-2 grid gap-2.5">
+            <SelectCard selected={nextRole === "worker"} onClick={() => setNextRole("worker")} className="p-3.5">
+              <div className="flex items-center gap-2.5">
+                <HardHat className="size-4 text-warning" />
+                <div>
+                  <div className="font-bold">Worker</div>
+                  <div className="text-xs text-muted-foreground">Check-in, location, geotagged photos. No inventory tab.</div>
+                </div>
+              </div>
+            </SelectCard>
+            <SelectCard selected={nextRole === "supervisor"} onClick={() => setNextRole("supervisor")} className="p-3.5">
+              <div className="flex items-center gap-2.5">
+                <ClipboardCheck className="size-4 text-success" />
+                <div>
+                  <div className="font-bold">Supervisor</div>
+                  <div className="text-xs text-muted-foreground">Worker tools plus the Android Inventory tab to update site stock.</div>
+                </div>
+              </div>
+            </SelectCard>
+            <SelectCard selected={nextRole === "owner"} onClick={() => setNextRole("owner")} className="p-3.5">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="size-4 text-primary" />
+                <div>
+                  <div className="font-bold">Admin</div>
+                  <div className="text-xs text-muted-foreground">Full dashboard access, live crew map, and site/stock management.</div>
+                </div>
+              </div>
+            </SelectCard>
+          </div>
           <div className="mt-2 flex gap-2">
             <Button variant="outline" size="lg" className="flex-1 rounded-lg" onClick={() => setPending(null)} disabled={busy}>
               Cancel
             </Button>
-            <Button variant={grant ? "default" : "destructive"} size="lg" className="flex-1 rounded-lg" onClick={confirm} disabled={busy}>
-              {busy && <Loader2 className="animate-spin" />} {grant ? "Grant admin" : "Revoke admin"}
+            <Button size="lg" className="flex-1 rounded-lg" onClick={confirm} disabled={busy || nextRole === pending?.appRole}>
+              {busy && <Loader2 className="animate-spin" />} Save role
             </Button>
           </div>
         </DialogContent>

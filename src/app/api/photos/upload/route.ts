@@ -1,13 +1,15 @@
 import { PhotoUploadError } from "@/lib/photoUpload";
 import { handlePhotoUpload } from "@/lib/photoUploadServer";
 import { HttpError } from "@/lib/serverAuth";
+import { randomUUID } from "node:crypto";
+import { logPhotoUpload, uploadErrorCode, type UploadTrace } from "@/lib/photoUploadDiagnostics";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const MAX_BODY_BYTES = 16 * 1024;
-const json = (body: unknown, status = 200) => Response.json(body, {
-  status, headers: { "cache-control": "no-store" },
+const json = (body: unknown, status = 200, requestId?: string) => Response.json(body, {
+  status, headers: { "cache-control": "no-store", ...(requestId && { "x-photo-upload-request-id": requestId }) },
 });
 
 async function readUploadRequest(request: Request): Promise<unknown> {
@@ -40,16 +42,24 @@ async function readUploadRequest(request: Request): Promise<unknown> {
 }
 
 export async function POST(request: Request) {
+  const trace: UploadTrace = { requestId: randomUUID(), stage: "authorization_header" };
+  const started = Date.now();
+  logPhotoUpload(trace, "received");
   try {
     const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
     if (!token) throw new PhotoUploadError(401, "Sign in again before uploading photos.");
-    return json(await handlePhotoUpload(token, await readUploadRequest(request)));
+    trace.stage = "read_request";
+    const body = await readUploadRequest(request);
+    const result = await handlePhotoUpload(token, body, trace);
+    logPhotoUpload(trace, "succeeded", { status: 200, durationMs: Date.now() - started });
+    return json(result, 200, trace.requestId);
   } catch (error) {
     if (error instanceof PhotoUploadError || error instanceof HttpError) {
-      return json({ error: error.message }, error.status);
+      logPhotoUpload(trace, "rejected", { status: error.status, reason: error.message, durationMs: Date.now() - started });
+      return json({ error: error.message }, error.status, trace.requestId);
     }
     // SDK errors can contain request metadata. Keep the token and signed URL out of logs.
-    console.warn("[photo upload] failed", error instanceof Error ? error.name : "UnknownError");
-    return json({ error: "Couldn't finish the photo upload. Retry when your connection is available." }, 500);
+    logPhotoUpload(trace, "failed", { status: 500, code: uploadErrorCode(error), durationMs: Date.now() - started });
+    return json({ error: "Couldn't finish the photo upload. Retry when your connection is available." }, 500, trace.requestId);
   }
 }

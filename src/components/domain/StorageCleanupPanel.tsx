@@ -129,7 +129,7 @@ export function StorageCleanupPanel() {
       })
     );
     patch(kind, { busy: false, progress: null, result: outcome?.value ?? null, preview: null });
-    void refreshStorageUsage();
+    void refreshStorageUsage(true);
   };
 
   const target = confirming ? rows[confirming] : null;

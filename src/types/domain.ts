@@ -4,7 +4,7 @@
  * derived fields the dashboard shows (presence status, hours).
  */
 
-export type AppRole = "owner" | "worker" | "superadmin";
+export type AppRole = "owner" | "worker" | "supervisor" | "superadmin";
 
 /** Same vocabulary as the mobile app's ActivityKind. */
 export type ActivityKind = "vehicle" | "walk" | "still" | "stale";
@@ -185,8 +185,19 @@ export interface PositionDoc {
   siteId?: string | null;
 }
 
-/** One item received at a site (`inventory/{id}`), logged by the crew from the app. */
-export interface InventoryEntry {
+/** Optional metadata stamped when a site supervisor modifies inventory from the mobile app. */
+export interface SupervisorUpdateFields {
+  editedAt?: number;
+  supervisorUpdatedAt?: number;
+  supervisorUpdatedBy?: string;
+  supervisorUpdatedById?: string;
+  supervisorUpdateSummary?: string;
+  supervisorNote?: string;
+  supervisorReviewedAt?: number;
+}
+
+/** One item received at a site (`inventory/{id}`), logged from the app. */
+export interface InventoryEntry extends SupervisorUpdateFields {
   id: string;
   personId: string;
   /** Name stamped when it was logged, so it survives a rename or removal. */
@@ -200,12 +211,10 @@ export interface InventoryEntry {
   /** Arrived as equal pieces: how many, and how much `unit` each (5 × 5 m wire = 25 m). */
   packCount?: number;
   packSize?: number;
-  /** Running total the creator logged as used (sum of `usage`). */
+  /** Running total logged as used (sum of `usage`). */
   usedQuantity: number;
-  /** Each time the creator logged usage, oldest first. */
+  /** Each time usage was logged, oldest first. */
   usage: InventoryUsage[];
-  /** Set when an owner changed it from the dashboard. Who did it lives in the superadmin-only audit trail. */
-  editedAt?: number;
 }
 
 export interface InventoryUsage {
@@ -215,7 +224,7 @@ export interface InventoryUsage {
 }
 
 /** Stock purchased or received for the whole project. It is allocated to sites before it can be used. */
-export interface ProjectInventoryItem {
+export interface ProjectInventoryItem extends SupervisorUpdateFields {
   id: string;
   projectId: string;
   name: string;
@@ -228,7 +237,7 @@ export interface ProjectInventoryItem {
 }
 
 /** The quantity of one project item reserved for one site. */
-export interface SiteInventoryAllocation {
+export interface SiteInventoryAllocation extends SupervisorUpdateFields {
   id: string;
   projectId: string;
   projectItemId: string;
@@ -254,7 +263,7 @@ export interface InventoryUsageRecord {
   proofPhotoIds: string[];
   actorId: string;
   actorName: string;
-  actorRole: "crew" | "admin";
+  actorRole: "crew" | "supervisor" | "admin";
   at: number;
 }
 

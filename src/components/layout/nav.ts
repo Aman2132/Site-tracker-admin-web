@@ -31,7 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/projects", label: "Projects", icon: FolderKanban, description: "Sites, stock and usage" },
   { href: "/crew", label: "Crew", icon: Users, description: "People, roles and assignments" },
   { href: "/photos", label: "Photos", icon: Images, description: "Geotagged site photos" },
-  { href: "/inventory", label: "Inventory", icon: Package, description: "Items received on site" },
+  { href: "/inventory", label: "Inventory", icon: Package, description: "Stock, allocations & usage" },
   { href: "/attendance", label: "Attendance", icon: CalendarClock, description: "Online / offline history" },
   { href: "/activity", label: "Activity", icon: Activity, description: "Everything that happened" },
   { href: "/admins", label: "Admins", icon: ShieldCheck, description: "Who has admin access", superadmin: true },

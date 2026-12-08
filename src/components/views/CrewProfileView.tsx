@@ -129,7 +129,18 @@ export function CrewProfileView({ id }: { id: string }) {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{person.name}</h1>
                   <StatusChip status={person.status} since={person.lastSeenAt} />
-                  {person.appRole !== "worker" && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-primary">{roleLabel(person.appRole)}</span>}
+                  {person.appRole !== "worker" && (
+                    <span
+                      className={cn(
+                        "rounded-full px-2.5 py-0.5 text-xs font-bold",
+                        person.appRole === "supervisor"
+                          ? "bg-warning-soft text-warning-foreground"
+                          : "bg-accent text-primary"
+                      )}
+                    >
+                      {roleLabel(person.appRole)}
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 text-muted-foreground">
                   {[person.jobTitle, person.team].filter(Boolean).join(" · ")}
