@@ -1,4 +1,5 @@
 import { HOUR, MINUTE } from "./time.ts";
+import { attendanceLocation } from "./attendanceLocations.ts";
 
 import type {
   ActivityEvent,
@@ -198,5 +199,7 @@ export function toEvent(id: string, data: Record<string, unknown>, now: number):
     siteId: typeof data.siteId === "string" ? data.siteId : undefined,
     text,
     severity: data.kind === "warn" ? "warn" : kind === "checkin" || kind === "site" ? "success" : "info",
+    occurredAt: typeof data.occurredAt === "number" && Number.isFinite(data.occurredAt) ? data.occurredAt : undefined,
+    location: attendanceLocation(data.location),
   };
 }

@@ -1,12 +1,14 @@
-import { timeAgo } from "@/lib/format";
+import { formatDateTime, timeAgo } from "@/lib/format";
 
-import type { CrewMember, PresenceStatus, Site, SitePhoto } from "@/types/domain";
+import type { AttendanceMapPoint, CrewMember, PresenceStatus, Site, SitePhoto } from "@/types/domain";
 
 /** What every map implementation takes. */
 export interface CrewMapProps {
   crew: CrewMember[];
   sites: Site[];
   photos?: SitePhoto[];
+  attendancePoints?: AttendanceMapPoint[];
+  focusAttendanceId?: string | null;
   onSelectPhoto?: (photo: SitePhoto) => void;
   /** The map frames the pins once per key (so a new site filter re-frames it), then leaves the view alone. */
   fitKey: string;
@@ -34,6 +36,36 @@ export const FIT_PADDING_PX = 48;
 const PIN_SIZE_PX = 34;
 /** Dark text for the white popup box, whatever the dashboard theme is. */
 const POPUP_TEXT = "#1a1f36";
+
+export const ATTENDANCE_PIN_SIZE = 34;
+
+export function attendancePinElement(point: AttendanceMapPoint): HTMLElement {
+  const element = document.createElement("div");
+  element.textContent = point.kind === "checkin" ? "IN" : "OUT";
+  element.title = `${point.kind === "checkin" ? "Check-in" : "Check-out"} · ${formatDateTime(point.at)}`;
+  Object.assign(element.style, {
+    width: `${ATTENDANCE_PIN_SIZE}px`, height: `${ATTENDANCE_PIN_SIZE}px`,
+    borderRadius: "50%", border: "2px solid white", color: "white",
+    backgroundColor: point.kind === "checkin" ? "#059669" : "#ea580c",
+    display: "flex", alignItems: "center", justifyContent: "center",
+    font: "700 10px system-ui", boxShadow: "0 2px 8px rgba(0,0,0,.3)", boxSizing: "border-box",
+  });
+  return element;
+}
+
+export function attendancePopup(point: AttendanceMapPoint, sites: Site[]): HTMLElement {
+  const root = document.createElement("div");
+  Object.assign(root.style, { color: POPUP_TEXT, fontSize: "13px", lineHeight: "1.5" });
+  const lines = [point.kind === "checkin" ? "Checked in" : "Checked out", formatDateTime(point.at),
+    sites.find(site => site.id === point.siteId)?.name ?? "Unknown site",
+    `GPS ±${Math.round(point.accuracy)} m`, `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}`];
+  for (const text of lines) {
+    const line = document.createElement("div");
+    line.textContent = text;
+    root.appendChild(line);
+  }
+  return root;
+}
 
 /** Ring colour per presence status; the fill is the person's own colour, as on the mobile app's map. */
 const RING: Record<PresenceStatus, string> = {

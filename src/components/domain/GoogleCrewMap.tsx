@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 
 import {
   FIT_PADDING_PX,
+  attendancePinElement,
+  attendancePopup,
   MAX_FIT_ZOOM,
   START_CENTER,
   START_ZOOM,
@@ -30,6 +32,7 @@ interface MapState {
   info: google.maps.InfoWindow;
   markers: Map<string, google.maps.marker.AdvancedMarkerElement>;
   photoMarkers: Map<string, google.maps.marker.AdvancedMarkerElement>;
+  attendanceMarkers: Map<string, google.maps.marker.AdvancedMarkerElement>;
   /** Latest popup content per person, read when their pin is clicked. */
   popups: Map<string, HTMLElement>;
   fitted: string | null;
@@ -44,6 +47,8 @@ export function GoogleCrewMap({
   crew,
   sites,
   photos,
+  attendancePoints = [],
+  focusAttendanceId,
   onSelectPhoto,
   fitKey,
   focusId,
@@ -54,6 +59,7 @@ export function GoogleCrewMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef<MapState | null>(null);
   const [ready, setReady] = useState(false);
+  const lastAttendanceFocus = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +78,7 @@ export function GoogleCrewMap({
           mapTypeControl: true,
           streetViewControl: false,
         });
-        stateRef.current = { map, info: new InfoWindow(), markers: new Map(), photoMarkers: new Map(), popups: new Map(), fitted: null };
+        stateRef.current = { map, info: new InfoWindow(), markers: new Map(), photoMarkers: new Map(), attendanceMarkers: new Map(), popups: new Map(), fitted: null };
         setReady(true);
       } catch (error) {
         console.warn("[map] Google Maps failed —", error);
@@ -88,6 +94,7 @@ export function GoogleCrewMap({
         state.info.close();
         for (const marker of state.markers.values()) detach(marker);
         for (const marker of state.photoMarkers.values()) detach(marker);
+        for (const marker of state.attendanceMarkers.values()) detach(marker);
       }
       stateRef.current = null;
       setReady(false);
@@ -137,13 +144,14 @@ export function GoogleCrewMap({
       }
     }
 
-    if (state.fitted !== fitKey && located.length) {
-      if (located.length === 1) {
-        map.setCenter({ lat: located[0].lat, lng: located[0].lng });
+    const positions = [...located, ...attendancePoints];
+    if (state.fitted !== fitKey && positions.length) {
+      if (positions.length === 1) {
+        map.setCenter({ lat: positions[0].lat, lng: positions[0].lng });
         map.setZoom(MAX_FIT_ZOOM);
       } else {
         const bounds = new google.maps.LatLngBounds();
-        for (const person of located) bounds.extend({ lat: person.lat, lng: person.lng });
+        for (const position of positions) bounds.extend({ lat: position.lat, lng: position.lng });
         map.fitBounds(bounds, FIT_PADDING_PX);
         // fitBounds can zoom in very far on a tight cluster.
         google.maps.event.addListenerOnce(map, "idle", () => {
@@ -152,7 +160,50 @@ export function GoogleCrewMap({
       }
       state.fitted = fitKey;
     }
-  }, [ready, crew, sites, fitKey]);
+  }, [ready, crew, sites, fitKey, attendancePoints]);
+
+  useEffect(() => {
+    const state = stateRef.current;
+    if (!state) return;
+    for (const [id, marker] of state.attendanceMarkers) {
+      if (!attendancePoints.some(point => point.id === id)) {
+        detach(marker);
+        state.attendanceMarkers.delete(id);
+      }
+    }
+    for (const point of attendancePoints) {
+      if (state.attendanceMarkers.has(point.id)) continue;
+      const content = attendancePinElement(point);
+      // Separate IN and OUT at the same coordinates, so both remain clickable.
+      content.style.transform = `translate(${point.kind === "checkin" ? "-55%" : "55%"}, 50%)`;
+      const marker = new google.maps.marker.AdvancedMarkerElement({
+        map: state.map, position: { lat: point.lat, lng: point.lng }, content,
+        title: content.title, gmpClickable: true,
+      });
+      marker.addEventListener("gmp-click", () => {
+        state.info.setContent(attendancePopup(point, sites));
+        state.info.open({ map: state.map, anchor: marker });
+      });
+      state.attendanceMarkers.set(point.id, marker);
+    }
+  }, [ready, attendancePoints, sites]);
+
+  useEffect(() => {
+    const state = stateRef.current;
+    if (!focusAttendanceId) {
+      lastAttendanceFocus.current = null;
+      return;
+    }
+    if (lastAttendanceFocus.current === focusAttendanceId) return;
+    const point = attendancePoints.find(point => point.id === focusAttendanceId);
+    const marker = point ? state?.attendanceMarkers.get(point.id) : undefined;
+    if (!state || !marker || !point) return;
+    lastAttendanceFocus.current = focusAttendanceId;
+    state.map.panTo({ lat: point.lat, lng: point.lng });
+    state.map.setZoom(MAX_FIT_ZOOM);
+    state.info.setContent(attendancePopup(point, sites));
+    state.info.open({ map: state.map, anchor: marker });
+  }, [ready, focusAttendanceId, attendancePoints, sites]);
 
   useEffect(() => {
     const state = stateRef.current;

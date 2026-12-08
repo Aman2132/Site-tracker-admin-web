@@ -261,6 +261,19 @@ Extras: **Command palette** (Ctrl/⌘K: jump to page/person/site or start a crea
 
 A site has a name, code, status, manager, colour and (new) project. **No location** — locations come from phones.
 
+**Crew profile location history:** the location panel offers Today / Last 7 days (Nepal calendar days, including today)
+and Custom. Custom accepts any start/end date with hour and minute, interpreted in Nepal time regardless of browser timezone.
+Apply range updates both map markers and the history list; the active range is displayed separately from draft edits.
+The end minute is inclusive, reversed/invalid ranges are rejected, and there is no seven-day cap on custom ranges.
+Custom queries bound both ends of `occurredAt` using the existing personId/occurredAt index; no Android rebuild or schema change is needed.
+Green IN and orange OUT markers show recorded GPS snapshots; clicking a history entry focuses its marker and popup
+with the action time, site, accuracy, and coordinates. The person's initials still show their last known position,
+and the Directions shortcut remains available. Both Google Maps and the OpenStreetMap fallback support these markers.
+`useAttendanceHistory` subscribes directly to that person's `events`, ordered/filtered by `occurredAt`, rather than
+using the global activity feed's 300-event cap. Missing GPS is shown as Location unavailable; older records are not backfilled.
+The Android app writes these fields, including checkout while paused. Deploy the shared `events` personId/occurredAt
+index and validation rules from the Android repo before using this history in production.
+
 ## 8. Server routes (`src/app/api/*`)
 
 Routes use JSON and `Authorization: Bearer <Firebase ID token>`. The admin routes verify the Firebase token and enforce role
@@ -342,7 +355,7 @@ The dashboard and phone share Firebase. Android also calls the dashboard server 
 | RTDB `positions/{uid}.siteId` | reads, clears on site delete | writes while checked in |
 | `photos` fields (`uri,thumbUrl,width,height,siteId,personId,personName,task,note,inventoryId,mediaType,…`) | reads, finalizes R2 uploads, deletes | sends metadata after uploading files; older releases still write legacy records |
 | `deletedPhotos/{id}` `{personId,takenAt,deletedAt}` | writes tombstone | reads at start/foreground, deletes local copy |
-| `events` `{text,kind,type,personId,siteId,at}` | reads, appends | writes |
+| `events` `{text,kind,type,personId,siteId,at}` plus check-in/out `occurredAt` and optional `location: {lat,lng,accuracy,capturedAt}` | reads, appends; queries per-person location history | writes fresh action time and best-effort GPS snapshots |
 | `inventory` entries | edits/deletes (stamps `editedAt`) | creates; creator may log `usage` |
 | Time zone / low battery 20% / GPS "good" ≤20 m | `LOW_BATTERY`, `GOOD_ACCURACY_M` | `BATTERY.lowLevel`, `GEOTAG_ACCURACY.goodMeters` |
 

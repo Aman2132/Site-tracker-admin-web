@@ -144,6 +144,20 @@ export interface AdminView {
 
 export type EventKind = "checkin" | "checkout" | "upload" | "battery" | "pause" | "resume" | "crew" | "site" | "other";
 
+export interface AttendanceLocation {
+  lat: number;
+  lng: number;
+  accuracy: number;
+  capturedAt: number;
+}
+
+export interface AttendanceMapPoint extends AttendanceLocation {
+  id: string;
+  kind: "checkin" | "checkout";
+  at: number;
+  siteId?: string;
+}
+
 export interface ActivityEvent {
   id: string;
   at: number;
@@ -152,6 +166,8 @@ export interface ActivityEvent {
   siteId?: string;
   text: string;
   severity: "info" | "warn" | "success";
+  occurredAt?: number;
+  location?: AttendanceLocation;
 }
 
 /** `people/{uid}` as stored in Firestore. */

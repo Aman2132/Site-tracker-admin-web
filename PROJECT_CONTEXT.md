@@ -56,6 +56,8 @@ behaviour, finish the reply with one line, e.g.:
 
 | Date | Change | Docs updated |
 |---|---|---|
+| 2026-12-08 | Added custom start/end dates, hours and minutes to crew location history, with Apply range, Nepal-time validation and inclusive end minutes. Map and list share the selected range; existing index suffices. | yes |
+| 2026-12-08 | Added check-in/out GPS history to crew profile maps with Today / Last 7 days filters, markers and accuracy/time details for Google Maps and OpenStreetMap. Requires the Android app's updated event rules and composite index. | yes |
 | 2026-11-26 | Added Cloudflare R2 photo uploads through the dashboard server and support for R2 and legacy Supabase usage, deletion, and cleanup. | yes |
 | 2026-11-05 | Fixed ZIP export progress flood and re-render loop (throttled JSZip progress & toast updates); resolved PhotoThumb nested button hydration error and tuned LCP preloading. | yes |
 | 2026-11-05 | Added photo hover & Lightbox download buttons; wired bulk ZIP export with Project/Site folders & metadata; added flexible time & calendar cleanup in Storage. | yes |
