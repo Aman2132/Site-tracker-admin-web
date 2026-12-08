@@ -89,8 +89,8 @@ export const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The dashboard calls owners "Admin". */
-export const roleLabel = (role: "owner" | "worker" | "superadmin") =>
-  role === "superadmin" ? "Superadmin" : role === "owner" ? "Admin" : "Worker";
+export const roleLabel = (role: "owner" | "worker" | "supervisor" | "superadmin") =>
+  role === "superadmin" ? "Superadmin" : role === "owner" ? "Admin" : role === "supervisor" ? "Supervisor" : "Worker";
 
 /** Compass cardinal abbreviation from azimuth degrees (0-360). */
 export function headingToCompass(deg: number): string {

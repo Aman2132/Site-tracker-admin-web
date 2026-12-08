@@ -5,7 +5,7 @@ import { Loader2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, TextInput } from "./FormBits";
+import { ChoiceChip, Field, TextInput } from "./FormBits";
 import { attempt, useLiveStore } from "@/lib/store";
 import { describeChanges } from "@/lib/auditLog";
 import { getCrewContact } from "@/lib/admin";
@@ -37,12 +37,16 @@ function EditCrewForm({
   open: boolean;
   onClose: () => void;
 }) {
-  const { updatePersonDetails } = useLiveStore();
+  const { updatePersonDetails, setAppRole } = useLiveStore();
   const [jobTitle, setJobTitle] = useState(person.jobTitle || "");
   const [team, setTeam] = useState(person.team || "");
   const [emailDraft, setEmailDraft] = useState<string>();
   const [phoneDraft, setPhoneDraft] = useState<string>();
   const [accountContact, setAccountContact] = useState<{ email: string; phone: string } | false>();
+  const canToggleSupervisor = person.appRole === "worker" || person.appRole === "supervisor";
+  const [appRole, setLocalAppRole] = useState<"worker" | "supervisor">(
+    person.appRole === "supervisor" ? "supervisor" : "worker"
+  );
   const [busy, setBusy] = useState(false);
 
   const needsContact = !person.email || !person.phone;
@@ -66,29 +70,37 @@ function EditCrewForm({
     e.preventDefault();
     setBusy(true);
 
+    const roleChanged = canToggleSupervisor && appRole !== person.appRole;
     const changes = describeChanges([
       { label: "role", before: person.jobTitle, after: jobTitle.trim() },
       { label: "team", before: person.team, after: team.trim() },
       { label: "email", before: savedEmail, after: emailDraft?.trim() ?? savedEmail },
       { label: "phone", before: savedPhone, after: phoneDraft?.trim() ?? savedPhone },
+      ...(roleChanged ? [{ label: "app role", before: person.appRole, after: appRole }] : []),
     ]);
 
     const success = await attempt(
       "Updating crew details",
-      () =>
-        updatePersonDetails(person.id, {
+      async () => {
+        await updatePersonDetails(person.id, {
           role: jobTitle.trim(),
           team: team.trim(),
           ...(emailDraft !== undefined && email.trim() !== savedEmail ? { email: email.trim() } : {}),
           ...(phoneDraft !== undefined && phone.trim() !== savedPhone ? { phone: phone.trim() } : {}),
-        }),
+        });
+        if (roleChanged) {
+          await setAppRole(person.id, appRole);
+        }
+      },
       { targetType: "person", targetId: person.id, changes }
     );
     setBusy(false);
 
     if (success) {
       toast.success("Crew details updated", {
-        description: `Updated contact info and details for ${person.name}.`,
+        description: roleChanged
+          ? `${person.name} is now a ${appRole === "supervisor" ? "Supervisor" : "Worker"}.`
+          : `Updated contact info and details for ${person.name}.`,
       });
       onClose();
     }
@@ -103,7 +115,7 @@ function EditCrewForm({
             </span>
             <div>
               <DialogTitle className="text-lg font-semibold">Edit {person.name}</DialogTitle>
-              <DialogDescription>Update contact information, job title, and team.</DialogDescription>
+              <DialogDescription>Update contact information, job title, team, and app access.</DialogDescription>
             </div>
           </div>
         </DialogHeader>
@@ -154,6 +166,22 @@ function EditCrewForm({
                 />
               </Field>
             </div>
+
+            {canToggleSupervisor && (
+              <Field
+                label="App access role"
+                hint="Supervisors get the Inventory tab in the Android app and can update site stock."
+              >
+                <div className="flex flex-wrap gap-2">
+                  <ChoiceChip selected={appRole === "worker"} onClick={() => setLocalAppRole("worker")}>
+                    Worker (no inventory)
+                  </ChoiceChip>
+                  <ChoiceChip selected={appRole === "supervisor"} onClick={() => setLocalAppRole("supervisor")}>
+                    Supervisor (inventory access)
+                  </ChoiceChip>
+                </div>
+              </Field>
+            )}
           </div>
 
           <DialogFooter className="flex-row border-t border-border p-6">

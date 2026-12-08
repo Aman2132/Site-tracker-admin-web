@@ -1,14 +1,45 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Boxes, Building2, ChevronDown, Loader2, PackagePlus, Plus, Trash2, Warehouse, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Boxes,
+  Building2,
+  Camera,
+  ChevronDown,
+  History,
+  Loader2,
+  Package,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+  Warehouse,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useAdmin } from "@/components/auth/AuthProvider";
+import { DeletableLightbox } from "@/components/domain/DeletableLightbox";
 import { DeleteProjectDialog } from "@/components/domain/DeleteProjectDialog";
+import { EmptyState, Panel } from "@/components/domain/Panel";
+import {
+  ActorRoleBadge,
+  AddSiteToProjectDialog,
+  InventoryProgressBar,
+  InventoryUsageDialog,
+  ProjectStockDialog,
+  SiteAllocationDialog,
+  StockAlertBadge,
+  SupervisorUpdateBadge,
+} from "@/components/domain/ProjectInventoryDialogs";
 import { SiteStatusBadge } from "@/components/domain/SiteStatusBadge";
+import { useDialogs } from "@/components/layout/DialogsProvider";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,18 +48,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { describeChanges } from "@/lib/auditLog";
-import type { SiteStatus } from "@/types/domain";
-import { ChoiceChip, Field, TextInput } from "@/components/domain/FormBits";
-import { EmptyState, Panel } from "@/components/domain/Panel";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
-import { useDialogs } from "@/components/layout/DialogsProvider";
 import { formatDateTime } from "@/lib/format";
 import { formatQuantity } from "@/lib/inventory";
-import { availableAtSite, availableToAllocate, getStockAlert } from "@/lib/projectInventory";
+import { availableAtSite, availableToAllocate, isSupervisorHighlighted } from "@/lib/projectInventory";
 import { attempt, useLiveStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import type { ProjectInventoryItem, SiteInventoryAllocation, SitePhoto, SiteStatus } from "@/types/domain";
 
 export function ProjectDetailView({ id }: { id: string }) {
   const router = useRouter();
@@ -45,26 +70,62 @@ export function ProjectDetailView({ id }: { id: string }) {
     photos,
     sessions,
     roster: crew,
-    addProjectStock,
-    allocateProjectStock,
-    recordInventoryUsage,
     deleteProject,
+    deleteProjectStock,
+    deleteSiteAllocation,
   } = useLiveStore();
 
   const project = projects.find(value => value.id === id);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [stockOpen, setStockOpen] = useState(false);
-  const [allocationOpen, setAllocationOpen] = useState(false);
-  const [usageOpen, setUsageOpen] = useState(false);
+  const [addSiteOpen, setAddSiteOpen] = useState(false);
+  const [stockDialog, setStockDialog] = useState<{ open: boolean; item?: ProjectInventoryItem | null }>({
+    open: false,
+    item: null,
+  });
+  const [allocDialog, setAllocDialog] = useState<{
+    open: boolean;
+    allocation?: SiteInventoryAllocation | null;
+    projectItemId?: string;
+  }>({ open: false, allocation: null });
+  const [usageDialog, setUsageDialog] = useState<{ open: boolean; allocationId?: string }>({ open: false });
+  const [deletingStock, setDeletingStock] = useState<ProjectInventoryItem | null>(null);
+  const [deletingAlloc, setDeletingAlloc] = useState<SiteInventoryAllocation | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
+
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [siteToRemove, setSiteToRemove] = useState<(typeof sites)[number] | null>(null);
   const [removingSite, setRemovingSite] = useState(false);
+  const [proof, setProof] = useState<{ photos: SitePhoto[]; openId: string } | null>(null);
 
   const projectSites = useMemo(() => sites.filter(site => site.projectId === id), [sites, id]);
-  const items = useMemo(() => projectInventory.filter(item => item.projectId === id), [projectInventory, id]);
-  const allocations = useMemo(() => siteInventory.filter(item => item.projectId === id), [siteInventory, id]);
+  const items = useMemo(
+    () =>
+      projectInventory
+        .filter(item => item.projectId === id)
+        .sort(
+          (a, b) =>
+            Number(isSupervisorHighlighted(b)) - Number(isSupervisorHighlighted(a)) ||
+            b.receivedAt - a.receivedAt
+        ),
+    [projectInventory, id]
+  );
+  const allocations = useMemo(
+    () =>
+      siteInventory
+        .filter(item => item.projectId === id)
+        .sort(
+          (a, b) =>
+            Number(isSupervisorHighlighted(b)) - Number(isSupervisorHighlighted(a)) ||
+            b.allocatedAt - a.allocatedAt
+        ),
+    [siteInventory, id]
+  );
   const usage = useMemo(() => inventoryUsage.filter(item => item.projectId === id), [inventoryUsage, id]);
+  const photoById = useMemo(() => new Map(photos.map(p => [p.id, p])), [photos]);
+
+  const supervisorUpdatesCount =
+    items.filter(isSupervisorHighlighted).length + allocations.filter(isSupervisorHighlighted).length;
 
   if (!project) {
     return (
@@ -163,17 +224,23 @@ export function ProjectDetailView({ id }: { id: string }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setStockOpen(true)}>
+          <Button variant="outline" onClick={() => setStockDialog({ open: true, item: null })}>
             <PackagePlus /> Add project stock
+          </Button>
+          <Button variant="outline" onClick={() => setAddSiteOpen(true)}>
+            <Building2 /> Add site
           </Button>
           <Button
             variant="outline"
-            onClick={() => setAllocationOpen(true)}
-            disabled={!items.length || !projectSites.length}
+            onClick={() => setAllocDialog({ open: true, allocation: null })}
+            disabled={!items.length}
           >
             <Boxes /> Allocate to site
           </Button>
-          <Button onClick={() => setUsageOpen(true)} disabled={!allocations.some(item => availableAtSite(item) > 0)}>
+          <Button
+            onClick={() => setUsageDialog({ open: true })}
+            disabled={allocations.length === 0}
+          >
             <Plus /> Record usage
           </Button>
           <Button
@@ -186,10 +253,49 @@ export function ProjectDetailView({ id }: { id: string }) {
         </div>
       </div>
 
+      {/* Inventory summary strip */}
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="surface rounded-2xl p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <Package className="size-4 text-primary" /> Project stock
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight">{items.length}</div>
+          <div className="text-xs text-muted-foreground">total stock items</div>
+        </div>
+        <div className="surface rounded-2xl p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <Boxes className="size-4 text-primary" /> Site allocations
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight">{allocations.length}</div>
+          <div className="text-xs text-muted-foreground">across {projectSites.length} sites</div>
+        </div>
+        <div className="surface rounded-2xl p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <History className="size-4 text-primary" /> Usage entries
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight">{usage.length}</div>
+          <div className="text-xs text-muted-foreground">recorded consumptions</div>
+        </div>
+        <div
+          className={cn(
+            "surface rounded-2xl p-4",
+            supervisorUpdatesCount > 0 && "border-warning/40 bg-warning-soft/40"
+          )}
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-warning-foreground">
+            <Sparkles className="size-4 text-warning" /> Supervisor updates
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight">{supervisorUpdatesCount}</div>
+          <div className="text-xs text-warning-foreground/80">
+            {supervisorUpdatesCount > 0 ? "highlighted for review" : "all reviewed"}
+          </div>
+        </div>
+      </div>
+
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel
           title="Project stock"
-          description="Stock is available to the crew only after it is allocated to a site."
+          description="Edit quantities, allocate stock to sites, or review supervisor updates."
         >
           {items.length === 0 ? (
             <p className="text-sm text-muted-foreground">No stock has been added yet.</p>
@@ -197,32 +303,62 @@ export function ProjectDetailView({ id }: { id: string }) {
             <ul className="divide-y">
               {items.map(item => {
                 const available = availableToAllocate(item);
-                const alert = getStockAlert(item.quantity, available);
+                const highlighted = isSupervisorHighlighted(item);
                 return (
-                  <li key={item.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold">{item.name}</span>
-                        {alert.level === "out" && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-danger/30 bg-danger-soft px-2 py-0.5 text-[11px] font-bold text-danger">
-                            <AlertTriangle className="size-3" /> Fully allocated
-                          </span>
-                        )}
-                        {(alert.level === "critical" || alert.level === "low") && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 text-[11px] font-bold text-warning-foreground">
-                            <AlertTriangle className="size-3" /> {alert.label}
-                          </span>
-                        )}
+                  <li
+                    key={item.id}
+                    className={cn(
+                      "space-y-2 py-3.5",
+                      highlighted && "-mx-3 rounded-xl bg-warning-soft/35 px-3"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">{item.name}</span>
+                          <StockAlertBadge
+                            total={item.quantity}
+                            available={available}
+                            outLabel="Fully allocated"
+                          />
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {formatQuantity(available)} {item.unit} unallocated · {formatQuantity(item.allocatedQuantity)}{" "}
+                          allocated · {formatQuantity(item.usedQuantity)} used
+                        </div>
+                        {item.note && <p className="mt-0.5 text-xs text-muted-foreground">{item.note}</p>}
                       </div>
-                      <div className="text-xs text-muted-foreground">
-                        {formatQuantity(available)} {item.unit} unallocated ·{" "}
-                        {formatQuantity(item.usedQuantity)} used
+                      <div className="flex items-center gap-1.5">
+                        <div className="mr-1 text-right font-semibold tabular-nums">
+                          {formatQuantity(item.quantity)}{" "}
+                          <span className="font-normal text-muted-foreground">{item.unit}</span>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="rounded-lg"
+                          title="Edit project stock"
+                          onClick={() => setStockDialog({ open: true, item })}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="rounded-lg text-muted-foreground hover:text-danger"
+                          title="Delete project stock"
+                          onClick={() => setDeletingStock(item)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
                       </div>
                     </div>
-                    <div className="text-right font-semibold">
-                      {formatQuantity(item.quantity)}{" "}
-                      <span className="font-normal text-muted-foreground">{item.unit}</span>
-                    </div>
+                    <InventoryProgressBar
+                      total={item.quantity}
+                      used={item.usedQuantity}
+                      allocated={item.allocatedQuantity}
+                    />
+                    <SupervisorUpdateBadge item={item} collectionName="projectInventory" id={item.id} compact />
                   </li>
                 );
               })}
@@ -232,7 +368,7 @@ export function ProjectDetailView({ id }: { id: string }) {
 
         <Panel
           title="Site allocations"
-          description="Crew can select only these items at their current site."
+          description="Allocated stock per site. Admins can edit quantities and review supervisor updates."
         >
           {allocations.length === 0 ? (
             <p className="text-sm text-muted-foreground">Allocate project stock to a site to make it available there.</p>
@@ -240,31 +376,62 @@ export function ProjectDetailView({ id }: { id: string }) {
             <ul className="divide-y">
               {allocations.map(item => {
                 const left = availableAtSite(item);
-                const alert = getStockAlert(item.quantity, left);
+                const highlighted = isSupervisorHighlighted(item);
                 return (
-                  <li key={item.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold">{item.name}</span>
-                        {alert.level === "out" && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-danger/30 bg-danger-soft px-2 py-0.5 text-[11px] font-bold text-danger">
-                            <AlertTriangle className="size-3" /> Depleted
-                          </span>
-                        )}
-                        {(alert.level === "critical" || alert.level === "low") && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 text-[11px] font-bold text-warning-foreground">
-                            <AlertTriangle className="size-3" /> {alert.label}
-                          </span>
+                  <li
+                    key={item.id}
+                    className={cn(
+                      "space-y-2 py-3.5",
+                      highlighted && "-mx-3 rounded-xl bg-warning-soft/35 px-3"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">{item.name}</span>
+                          <StockAlertBadge total={item.quantity} available={left} outLabel="Depleted" />
+                        </div>
+                        <Link
+                          href={`/sites/${item.siteId}`}
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          {siteName(item.siteId)}
+                        </Link>
+                        {item.supervisorNote && (
+                          <p className="mt-0.5 text-xs text-muted-foreground">{item.supervisorNote}</p>
                         )}
                       </div>
-                      <div className="text-xs text-muted-foreground">{siteName(item.siteId)}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-semibold">
-                        {formatQuantity(left)} {item.unit} left
+                      <div className="flex items-center gap-1.5">
+                        <div className="mr-1 text-right">
+                          <div className={cn("font-semibold tabular-nums", left < 0 && "text-danger")}>
+                            {left < 0 ? `${formatQuantity(left)} ${item.unit}` : `${formatQuantity(left)} ${item.unit} left`}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            of {formatQuantity(item.quantity)} ({formatQuantity(item.usedQuantity)} used)
+                          </div>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="rounded-lg"
+                          title="Edit site allocation"
+                          onClick={() => setAllocDialog({ open: true, allocation: item })}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="rounded-lg text-muted-foreground hover:text-danger"
+                          title="Remove allocation"
+                          onClick={() => setDeletingAlloc(item)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
                       </div>
-                      <div className="text-xs text-muted-foreground">of {formatQuantity(item.quantity)}</div>
                     </div>
+                    <InventoryProgressBar total={item.quantity} used={item.usedQuantity} />
+                    <SupervisorUpdateBadge item={item} collectionName="siteInventory" id={item.id} compact />
                   </li>
                 );
               })}
@@ -274,32 +441,59 @@ export function ProjectDetailView({ id }: { id: string }) {
 
         <Panel
           title="Usage history"
-          description="Every consumption record is retained with its actor, site and proof photos."
+          description="Every consumption record is retained with its actor, site, and proof photos."
           bodyClassName="p-0"
         >
           <ul className="divide-y">
             {usage.length === 0 ? (
               <li className="p-5 text-sm text-muted-foreground">No usage recorded yet.</li>
             ) : (
-              usage.map(entry => (
-                <li key={entry.id} className="p-4">
-                  <div className="flex justify-between gap-3">
-                    <div>
-                      <div className="font-semibold">
-                        −{formatQuantity(entry.quantity)} {entry.unit} · {entry.name}
+              usage.map(entry => {
+                const proofPhotos = entry.proofPhotoIds
+                  .map(pid => photoById.get(pid))
+                  .filter((p): p is SitePhoto => p != null);
+                return (
+                  <li
+                    key={entry.id}
+                    className={cn("p-4", entry.actorRole === "supervisor" && "bg-warning-soft/25")}
+                  >
+                    <div className="flex justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">
+                            −{formatQuantity(entry.quantity)} {entry.unit} · {entry.name}
+                          </span>
+                          <ActorRoleBadge role={entry.actorRole} />
+                        </div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">
+                          <Link href={`/sites/${entry.siteId}`} className="font-semibold hover:text-primary">
+                            {siteName(entry.siteId)}
+                          </Link>{" "}
+                          · {entry.actorName || "Unknown"} · {formatDateTime(entry.at)}
+                        </div>
+                        {entry.note && <p className="mt-1 text-sm text-muted-foreground">{entry.note}</p>}
                       </div>
-                      <div className="text-xs text-muted-foreground">
-                        {siteName(entry.siteId)} · {entry.actorName || "Unknown"} ({entry.actorRole}) ·{" "}
-                        {formatDateTime(entry.at)}
-                      </div>
-                      {entry.note && <p className="mt-1 text-sm text-muted-foreground">{entry.note}</p>}
+                      {proofPhotos.length > 0 && (
+                        <div className="flex shrink-0 flex-wrap gap-1.5">
+                          {proofPhotos.map(ph => (
+                            <button
+                              key={ph.id}
+                              type="button"
+                              onClick={() => setProof({ photos: proofPhotos, openId: ph.id })}
+                              className="relative size-11 overflow-hidden rounded-md border border-border"
+                              aria-label="Open proof photo"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnail */}
+                              <img src={ph.thumbUrl} alt="" className="size-full object-cover" />
+                              <Camera className="absolute right-0.5 bottom-0.5 size-2.5 text-white drop-shadow" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-muted-foreground">
-                      {entry.proofPhotoIds.length} photo{entry.proofPhotoIds.length === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                </li>
-              ))
+                  </li>
+                );
+              })
             )}
           </ul>
         </Panel>
@@ -392,22 +586,115 @@ export function ProjectDetailView({ id }: { id: string }) {
         </DialogContent>
       </Dialog>
 
-      <StockDialog open={stockOpen} onOpenChange={setStockOpen} projectId={id} onSave={addProjectStock} />
-      <AllocationDialog
-        open={allocationOpen}
-        onOpenChange={setAllocationOpen}
+      <ProjectStockDialog
+        open={stockDialog.open}
+        onOpenChange={open => setStockDialog(s => ({ ...s, open }))}
+        projects={projects}
+        fixedProjectId={id}
+        item={stockDialog.item}
+      />
+
+      <SiteAllocationDialog
+        open={allocDialog.open}
+        onOpenChange={open => setAllocDialog(s => ({ ...s, open }))}
         sites={projectSites}
         items={items}
-        onSave={allocateProjectStock}
+        fixedProjectItemId={allocDialog.projectItemId}
+        allocation={allocDialog.allocation}
       />
-      <UsageDialog
-        open={usageOpen}
-        onOpenChange={setUsageOpen}
+
+      <AddSiteToProjectDialog
+        open={addSiteOpen}
+        onOpenChange={setAddSiteOpen}
+        fixedProjectId={project.id}
+      />
+
+      <InventoryUsageDialog
+        open={usageDialog.open}
+        onOpenChange={open => setUsageDialog(s => ({ ...s, open }))}
         allocations={allocations}
         photos={photos.filter(photo => projectSites.some(site => site.id === photo.siteId))}
+        sites={projectSites}
         actor={{ id: admin.uid, name: admin.profile.name, role: "admin" }}
-        onSave={recordInventoryUsage}
+        initialAllocationId={usageDialog.allocationId}
       />
+
+      {proof && (
+        <DeletableLightbox
+          photos={proof.photos}
+          openId={proof.openId}
+          onClose={() => setProof(null)}
+          onChange={id => setProof(p => (p ? { ...p, openId: id } : p))}
+        />
+      )}
+
+      <Dialog open={deletingStock != null} onOpenChange={open => !open && !busyAction && setDeletingStock(null)}>
+        <DialogContent className="rounded-xl sm:max-w-[420px]">
+          <DialogTitle>Delete project stock?</DialogTitle>
+          <DialogDescription>
+            {deletingStock && `${deletingStock.name} (${formatQuantity(deletingStock.quantity)} ${deletingStock.unit}). `}
+            Only items with 0 site allocations can be deleted.
+          </DialogDescription>
+          <div className="flex gap-2 pt-2">
+            <Button variant="outline" className="flex-1" onClick={() => setDeletingStock(null)} disabled={busyAction}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              className="flex-1"
+              disabled={busyAction}
+              onClick={async () => {
+                if (!deletingStock) return;
+                setBusyAction(true);
+                const res = await attempt(
+                  `Deleted project stock "${deletingStock.name}"`,
+                  () => deleteProjectStock(deletingStock.id),
+                  { targetType: "inventory", targetId: deletingStock.id }
+                );
+                setBusyAction(false);
+                if (res) toast.success("Project stock deleted");
+                setDeletingStock(null);
+              }}
+            >
+              <Trash2 /> Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deletingAlloc != null} onOpenChange={open => !open && !busyAction && setDeletingAlloc(null)}>
+        <DialogContent className="rounded-xl sm:max-w-[420px]">
+          <DialogTitle>Remove site allocation?</DialogTitle>
+          <DialogDescription>
+            {deletingAlloc && `${deletingAlloc.name} (${formatQuantity(deletingAlloc.quantity)} ${deletingAlloc.unit}) at ${siteName(deletingAlloc.siteId)}. `}
+            Its quantity will return to the unallocated project pool.
+          </DialogDescription>
+          <div className="flex gap-2 pt-2">
+            <Button variant="outline" className="flex-1" onClick={() => setDeletingAlloc(null)} disabled={busyAction}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              className="flex-1"
+              disabled={busyAction}
+              onClick={async () => {
+                if (!deletingAlloc) return;
+                setBusyAction(true);
+                const res = await attempt(
+                  `Deleted site allocation "${deletingAlloc.name}"`,
+                  () => deleteSiteAllocation(deletingAlloc.id),
+                  { targetType: "inventory", targetId: deletingAlloc.id }
+                );
+                setBusyAction(false);
+                if (res) toast.success("Site allocation removed");
+                setDeletingAlloc(null);
+              }}
+            >
+              <Trash2 /> Remove
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={siteToRemove != null} onOpenChange={open => !open && !removingSite && setSiteToRemove(null)}>
         <DialogContent className="sm:max-w-md">
@@ -496,193 +783,5 @@ export function ProjectDetailView({ id }: { id: string }) {
         onConfirm={onConfirmDelete}
       />
     </>
-  );
-}
-
-function StockDialog({
-  open,
-  onOpenChange,
-  projectId,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
-  projectId: string;
-  onSave: (input: { projectId: string; name: string; unit: string; quantity: number; note?: string }) => Promise<string>;
-}) {
-  const [name, setName] = useState("");
-  const [unit, setUnit] = useState("pcs");
-  const [quantity, setQuantity] = useState("");
-  const [note, setNote] = useState("");
-  const save = async () => {
-    const value = Number(quantity);
-    const result = await attempt("Adding project stock", () => onSave({ projectId, name, unit, quantity: value, note }), {});
-    if (result) onOpenChange(false);
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>Add project stock</DialogTitle>
-        <DialogDescription>
-          Stock starts at project level and must be allocated before a site can use it.
-        </DialogDescription>
-        <div className="space-y-4 pt-2">
-          <Field label="Item">
-            <TextInput value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Cement" />
-          </Field>
-          <Field label="Unit">
-            <TextInput value={unit} onChange={event => setUnit(event.target.value)} />
-          </Field>
-          <Field label="Quantity">
-            <TextInput inputMode="decimal" value={quantity} onChange={event => setQuantity(event.target.value)} />
-          </Field>
-          <Field label="Description / source">
-            <Textarea value={note} onChange={event => setNote(event.target.value)} />
-          </Field>
-          <Button className="w-full" disabled={!name.trim() || !(Number(quantity) > 0)} onClick={save}>
-            Add stock
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function AllocationDialog({
-  open,
-  onOpenChange,
-  sites,
-  items,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
-  sites: { id: string; name: string }[];
-  items: { id: string; name: string; unit: string; quantity: number; allocatedQuantity: number }[];
-  onSave: (input: { projectItemId: string; siteId: string; quantity: number }) => Promise<string>;
-}) {
-  const [itemId, setItemId] = useState(items[0]?.id ?? "");
-  const [siteId, setSiteId] = useState(sites[0]?.id ?? "");
-  const [quantity, setQuantity] = useState("");
-  const item = items.find(value => value.id === itemId);
-  const save = async () => {
-    const result = await attempt("Allocating stock", () => onSave({ projectItemId: itemId, siteId, quantity: Number(quantity) }), {});
-    if (result) onOpenChange(false);
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>Allocate stock to a site</DialogTitle>
-        <DialogDescription>The allocation is the maximum the crew can consume at that site.</DialogDescription>
-        <div className="space-y-4 pt-2">
-          <Field label="Project item">
-            <div className="flex flex-wrap gap-2">
-              {items.map(value => (
-                <ChoiceChip key={value.id} selected={itemId === value.id} onClick={() => setItemId(value.id)}>
-                  {value.name} · {formatQuantity(availableToAllocate(value))} {value.unit} free
-                </ChoiceChip>
-              ))}
-            </div>
-          </Field>
-          <Field label="Site">
-            <div className="flex flex-wrap gap-2">
-              {sites.map(value => (
-                <ChoiceChip key={value.id} selected={siteId === value.id} onClick={() => setSiteId(value.id)}>
-                  {value.name}
-                </ChoiceChip>
-              ))}
-            </div>
-          </Field>
-          <Field label={`Quantity${item ? ` (${item.unit})` : ""}`}>
-            <TextInput inputMode="decimal" value={quantity} onChange={event => setQuantity(event.target.value)} />
-          </Field>
-          <Button className="w-full" disabled={!itemId || !siteId || !(Number(quantity) > 0)} onClick={save}>
-            Allocate
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function UsageDialog({
-  open,
-  onOpenChange,
-  allocations,
-  photos,
-  actor,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
-  allocations: { id: string; name: string; unit: string; siteId: string; quantity: number; usedQuantity: number }[];
-  photos: { id: string; task: string; siteId: string }[];
-  actor: { id: string; name: string; role: "admin" };
-  onSave: (
-    input: { allocationId: string; quantity: number; note?: string; proofPhotoIds?: string[] },
-    actor: { id: string; name: string; role: "admin" }
-  ) => Promise<string>;
-}) {
-  const [allocationId, setAllocationId] = useState(allocations[0]?.id ?? "");
-  const [quantity, setQuantity] = useState("");
-  const [note, setNote] = useState("");
-  const [proof, setProof] = useState<string[]>([]);
-  const allocation = allocations.find(value => value.id === allocationId);
-  const save = async () => {
-    const result = await attempt(
-      "Recording inventory usage",
-      () => onSave({ allocationId, quantity: Number(quantity), note, proofPhotoIds: proof }, actor),
-      {}
-    );
-    if (result) onOpenChange(false);
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogTitle>Record usage</DialogTitle>
-        <DialogDescription>Usage is blocked if it exceeds this site&apos;s remaining allocation.</DialogDescription>
-        <div className="space-y-4 pt-2">
-          <Field label="Allocated site item">
-            <div className="flex flex-wrap gap-2">
-              {allocations
-                .filter(value => availableAtSite(value) > 0)
-                .map(value => (
-                  <ChoiceChip key={value.id} selected={allocationId === value.id} onClick={() => setAllocationId(value.id)}>
-                    {value.name} · {formatQuantity(availableAtSite(value))} {value.unit} left
-                  </ChoiceChip>
-                ))}
-            </div>
-          </Field>
-          <Field label={`Used now${allocation ? ` (${allocation.unit})` : ""}`}>
-            <TextInput inputMode="decimal" value={quantity} onChange={event => setQuantity(event.target.value)} />
-          </Field>
-          <Field label="Description">
-            <Textarea value={note} onChange={event => setNote(event.target.value)} placeholder="What was used and why?" />
-          </Field>
-          <Field label="Proof photos" hint="Choose photos already uploaded for this project's sites.">
-            <div className="space-y-2">
-              {photos.length ? (
-                photos.slice(0, 12).map(photo => (
-                  <label key={photo.id} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={proof.includes(photo.id)}
-                      onCheckedChange={checked =>
-                        setProof(previous => (checked ? [...previous, photo.id] : previous.filter(id => id !== photo.id)))
-                      }
-                    />{" "}
-                    {photo.task || "Site photo"}
-                  </label>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">No site photos available yet.</p>
-              )}
-            </div>
-          </Field>
-          <Button className="w-full" disabled={!allocationId || !(Number(quantity) > 0)} onClick={save}>
-            Record usage
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

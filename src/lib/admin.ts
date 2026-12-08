@@ -11,10 +11,12 @@ import {
   getDocs,
   getFirestore,
   increment,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from "firebase/firestore";
 
@@ -27,6 +29,8 @@ import {
   availableAtSite,
   availableToAllocate,
   canAttachSiteToProject,
+  editProjectStockProblem,
+  editSiteAllocationProblem,
   projectNameProblem,
   siteNameProblem,
   usageProblem,
@@ -307,6 +311,171 @@ export async function recordInventoryUsage(input: InventoryUsageInput, actor: { 
   return usageRef.id;
 }
 
+const roundQty = (value: number) => Math.round(value * 1000) / 1000;
+
+export interface ProjectStockEditInput {
+  name: string;
+  unit: string;
+  quantity: number;
+  note?: string;
+}
+
+/**
+ * Edits project-level stock created by an admin/superadmin, validating against
+ * already-allocated and used quantities, and keeps child site allocations'
+ * display name/unit in sync.
+ */
+export async function updateProjectStock(itemId: string, changes: ProjectStockEditInput): Promise<void> {
+  const { db } = firebase();
+  const cleanName = changes.name.trim().replace(/\s+/g, " ");
+  const cleanUnit = changes.unit.trim();
+  const trimmedNote = changes.note?.trim();
+  const now = Date.now();
+  let renamed = false;
+
+  await runTransaction(db, async transaction => {
+    const itemRef = doc(db, "projectInventory", itemId);
+    const itemSnap = await transaction.get(itemRef);
+    if (!itemSnap.exists()) throw new Error("That project stock item no longer exists.");
+    const item = itemSnap.data();
+    const current = {
+      allocatedQuantity: Number(item.allocatedQuantity ?? 0),
+      usedQuantity: Number(item.usedQuantity ?? 0),
+      unit: String(item.unit ?? ""),
+    };
+    const problem = editProjectStockProblem(current, {
+      name: cleanName,
+      unit: cleanUnit,
+      quantity: changes.quantity,
+    });
+    if (problem) throw new Error(problem);
+    renamed = cleanName !== String(item.name ?? "") || cleanUnit !== String(item.unit ?? "");
+    transaction.update(itemRef, {
+      name: cleanName,
+      unit: cleanUnit,
+      quantity: changes.quantity,
+      note: trimmedNote ? trimmedNote : deleteField(),
+      editedAt: now,
+      supervisorReviewedAt: now,
+    });
+  });
+
+  if (renamed) {
+    const allocSnap = await getDocs(query(collection(db, "siteInventory"), where("projectItemId", "==", itemId)));
+    if (!allocSnap.empty) {
+      const batch = writeBatch(db);
+      allocSnap.docs.forEach(d => batch.update(d.ref, { name: cleanName, unit: cleanUnit }));
+      await batch.commit();
+    }
+  }
+}
+
+export async function deleteProjectStock(itemId: string): Promise<void> {
+  const { db } = firebase();
+  await runTransaction(db, async transaction => {
+    const itemRef = doc(db, "projectInventory", itemId);
+    const itemSnap = await transaction.get(itemRef);
+    if (!itemSnap.exists()) return;
+    const item = itemSnap.data();
+    if (Number(item.allocatedQuantity ?? 0) > 0) {
+      throw new Error("Delete or clear all site allocations for this item before removing the project stock.");
+    }
+    transaction.delete(itemRef);
+  });
+}
+
+export interface SiteAllocationEditInput {
+  quantity: number;
+  usedQuantity: number;
+  siteId?: string;
+  note?: string;
+}
+
+/**
+ * Edits a site allocation created by an admin/superadmin, adjusting the parent
+ * project stock's `allocatedQuantity` and `usedQuantity` atomically.
+ */
+export async function updateSiteAllocation(allocationId: string, changes: SiteAllocationEditInput): Promise<void> {
+  const { db } = firebase();
+  const trimmedNote = changes.note?.trim();
+  const now = Date.now();
+
+  await runTransaction(db, async transaction => {
+    const allocationRef = doc(db, "siteInventory", allocationId);
+    const allocationSnap = await transaction.get(allocationRef);
+    if (!allocationSnap.exists()) throw new Error("That site allocation no longer exists.");
+    const allocation = allocationSnap.data();
+    const projectItemId = String(allocation.projectItemId ?? "");
+    const projectItemRef = doc(db, "projectInventory", projectItemId);
+    const projectItemSnap = await transaction.get(projectItemRef);
+    if (!projectItemSnap.exists()) throw new Error("The parent project stock item no longer exists.");
+    const projectItem = projectItemSnap.data();
+
+    const currentQty = Number(allocation.quantity ?? 0);
+    const currentUsed = Number(allocation.usedQuantity ?? 0);
+    const projectQty = Number(projectItem.quantity ?? 0);
+    const projectAllocated = Number(projectItem.allocatedQuantity ?? 0);
+    const projectUsed = Number(projectItem.usedQuantity ?? 0);
+
+    const problem = editSiteAllocationProblem(
+      { quantity: currentQty, usedQuantity: currentUsed, unit: String(allocation.unit ?? "") },
+      { quantity: projectQty, allocatedQuantity: projectAllocated, unit: String(projectItem.unit ?? "") },
+      { quantity: changes.quantity, usedQuantity: changes.usedQuantity }
+    );
+    if (problem) throw new Error(problem);
+
+    const qtyDelta = roundQty(changes.quantity - currentQty);
+    const usedDelta = roundQty(changes.usedQuantity - currentUsed);
+    const nextAllocated = Math.max(0, Math.min(projectQty, roundQty(projectAllocated + qtyDelta)));
+    const nextProjectUsed = Math.max(0, Math.min(projectQty, roundQty(projectUsed + usedDelta)));
+
+    transaction.update(allocationRef, {
+      quantity: changes.quantity,
+      usedQuantity: changes.usedQuantity,
+      ...(changes.siteId ? { siteId: changes.siteId } : {}),
+      supervisorNote: trimmedNote ? trimmedNote : deleteField(),
+      editedAt: now,
+      supervisorReviewedAt: now,
+    });
+    transaction.update(projectItemRef, {
+      allocatedQuantity: nextAllocated,
+      usedQuantity: nextProjectUsed,
+      supervisorReviewedAt: now,
+    });
+  });
+}
+
+export async function deleteSiteAllocation(allocationId: string): Promise<void> {
+  const { db } = firebase();
+  await runTransaction(db, async transaction => {
+    const allocationRef = doc(db, "siteInventory", allocationId);
+    const allocationSnap = await transaction.get(allocationRef);
+    if (!allocationSnap.exists()) return;
+    const allocation = allocationSnap.data();
+    const used = Number(allocation.usedQuantity ?? 0);
+    if (used > 0) {
+      throw new Error("Cannot delete a site allocation with recorded usage. Set used quantity to 0 first.");
+    }
+    const projectItemId = String(allocation.projectItemId ?? "");
+    const projectItemRef = doc(db, "projectInventory", projectItemId);
+    const projectItemSnap = await transaction.get(projectItemRef);
+    if (projectItemSnap.exists()) {
+      const currentAllocated = Number(projectItemSnap.data().allocatedQuantity ?? 0);
+      const nextAllocated = Math.max(0, roundQty(currentAllocated - Number(allocation.quantity ?? 0)));
+      transaction.update(projectItemRef, { allocatedQuantity: nextAllocated });
+    }
+    transaction.delete(allocationRef);
+  });
+}
+
+/** Marks a supervisor-highlighted inventory record as reviewed by an admin. */
+export async function markInventoryReviewed(
+  collectionName: "siteInventory" | "projectInventory" | "inventory",
+  id: string
+): Promise<void> {
+  await updateDoc(doc(firebase().db, collectionName, id), { supervisorReviewedAt: Date.now() });
+}
+
 export async function setSiteStatus(siteId: string, status: SiteStatus): Promise<void> {
   await updateDoc(doc(firebase().db, "sites", siteId), { status });
 }
@@ -411,14 +580,15 @@ export async function inviteCrew(input: NewCrewInput): Promise<string> {
   });
   await sendPasswordResetEmail(auth, input.email);
   await logEvent(`Invite sent to ${input.name}`, "crew", { personId: uid, siteId: input.siteIds[0] });
-  // Last, and on its own: the rules let only a superadmin grant owner, touching appRole alone.
-  // If it fails the person still has a working worker account.
-  if (input.appRole === "owner") await setAppRole(uid, "owner");
+  // Last, and on its own: the rules let an owner grant supervisor, or superadmin grant owner/supervisor.
+  if (input.appRole === "owner" || input.appRole === "supervisor") {
+    await setAppRole(uid, input.appRole);
+  }
   return uid;
 }
 
-/** Grant / revoke admin. Superadmin only (firestore.rules); writes appRole and nothing else. */
-export async function setAppRole(personId: string, appRole: "owner" | "worker"): Promise<void> {
+/** Grant / revoke role. Owners may set worker <-> supervisor; superadmins may also grant/revoke owner. */
+export async function setAppRole(personId: string, appRole: "owner" | "supervisor" | "worker"): Promise<void> {
   await updateDoc(doc(firebase().db, "people", personId), { appRole });
 }
 
@@ -544,6 +714,7 @@ export async function updateInventoryEntry(id: string, changes: InventoryChanges
     packSize: changes.packSize ?? deleteField(),
     // Who did it (and why) goes to the superadmin-only audit trail via attempt(), not this doc.
     editedAt: Date.now(),
+    supervisorReviewedAt: Date.now(),
   });
 }
 

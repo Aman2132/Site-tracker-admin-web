@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { attendanceFor, collapseRepeats, hoursOnDay, overlappingSessionIds } from "./insights.ts";
+import { attendanceFor, collapseRepeats, hoursOnDay, overlappingSessionIds, prioritizeSitesByOnSite } from "./insights.ts";
 import { deriveCrew, settleSessions, toEvent, toPhoto } from "./live.ts";
 import { filesOf, photoFileFromUrl, photoFileId } from "./photoFiles.ts";
-import { canAttachSiteToProject, getStockAlert, projectNameProblem, siteNameProblem } from "./projectInventory.ts";
+import { availableAtSite, canAttachSiteToProject, editProjectStockProblem, editSiteAllocationProblem, getStockAlert, isSupervisorHighlighted, presetQuantity, projectNameProblem, siteConsumptionPercent, siteNameProblem, toInventoryUsageRecord, toSiteInventoryAllocation, usageProblem } from "./projectInventory.ts";
 import { DAY, HOUR, MINUTE, TZ_OFFSET, dayStart, fromLocalInput, sessionTimesProblem, toLocalInput } from "./time.ts";
 
 const NOW = Date.UTC(2026, 9, 5, 10, 0);
@@ -448,10 +448,122 @@ test("project and site names must be unique ignoring case and extra whitespace, 
   assert.equal(canAttachSiteToProject(existingSites[1], "pr2"), true);
 });
 
-test("stock alerts distinguish out of stock, critical, low stock and healthy levels", () => {
+test("stock alerts distinguish out of stock, over-allocated, critical, low stock and healthy levels", () => {
   assert.deepEqual(getStockAlert(100, 0), { level: "out", percent: 0, label: "Out of stock" });
-  assert.deepEqual(getStockAlert(100, -5), { level: "out", percent: 0, label: "Out of stock" });
+  assert.deepEqual(getStockAlert(100, -5), { level: "out", percent: 0, label: "Over (-5)" });
   assert.deepEqual(getStockAlert(100, 8), { level: "critical", percent: 8, label: "Critical (8% left)" });
   assert.deepEqual(getStockAlert(100, 20), { level: "low", percent: 20, label: "Low stock (20% left)" });
   assert.deepEqual(getStockAlert(100, 75), { level: "ok", percent: 75, label: "75% available" });
+});
+
+test("availableAtSite preserves negative over-usage and usageProblem permits reporting over allocated", () => {
+  assert.equal(availableAtSite({ quantity: 50, usedQuantity: 58 }), -8);
+  assert.equal(usageProblem(10, 15), null);
+  assert.match(usageProblem(10, 0) ?? "", /above 0/);
+});
+
+test("supervisor highlights stay active until an admin reviews after the latest supervisor update", () => {
+  assert.equal(isSupervisorHighlighted({}), false);
+  assert.equal(isSupervisorHighlighted({ supervisorUpdatedAt: 200 }), true);
+  assert.equal(isSupervisorHighlighted({ supervisorUpdatedAt: 200, supervisorReviewedAt: 150 }), true);
+  assert.equal(isSupervisorHighlighted({ supervisorUpdatedAt: 200, supervisorReviewedAt: 250 }), false);
+});
+
+test("admin project stock and site allocation edit validators enforce project and usage limits", () => {
+  assert.equal(
+    editProjectStockProblem({ allocatedQuantity: 40, usedQuantity: 10, unit: "bags" }, { name: "Cement", unit: "bags", quantity: 50 }),
+    null
+  );
+  assert.match(
+    editProjectStockProblem({ allocatedQuantity: 40, usedQuantity: 10, unit: "bags" }, { name: "Cement", unit: "bags", quantity: 30 }) ?? "",
+    /already allocated/
+  );
+  assert.equal(
+    editSiteAllocationProblem(
+      { quantity: 40, usedQuantity: 10, unit: "bags" },
+      { quantity: 100, allocatedQuantity: 70, unit: "bags" },
+      { quantity: 60, usedQuantity: 20 }
+    ),
+    null
+  );
+  assert.match(
+    editSiteAllocationProblem(
+      { quantity: 40, usedQuantity: 10, unit: "bags" },
+      { quantity: 100, allocatedQuantity: 70, unit: "bags" },
+      { quantity: 80, usedQuantity: 10 }
+    ) ?? "",
+    /Only 70 bags/
+  );
+  assert.equal(
+    editSiteAllocationProblem(
+      { quantity: 40, usedQuantity: 10, unit: "bags" },
+      { quantity: 100, allocatedQuantity: 70, unit: "bags" },
+      { quantity: 30, usedQuantity: 35 }
+    ),
+    null
+  );
+});
+
+test("project inventory mappers keep supervisor metadata and supervisor actorRole", () => {
+  const alloc = toSiteInventoryAllocation("a1", {
+    projectId: "p1",
+    projectItemId: "pi1",
+    siteId: "s1",
+    name: "Cement",
+    unit: "bags",
+    quantity: 50,
+    usedQuantity: 10,
+    allocatedAt: 100,
+    supervisorUpdatedAt: 200,
+    supervisorUpdatedBy: "Suresh",
+    supervisorUpdateSummary: "Used 10 bags",
+    supervisorNote: "Slab work",
+  });
+  assert.equal(alloc.supervisorUpdatedBy, "Suresh");
+  assert.equal(alloc.supervisorNote, "Slab work");
+  const usage = toInventoryUsageRecord("u1", {
+    projectId: "p1",
+    siteId: "s1",
+    allocationId: "a1",
+    projectItemId: "pi1",
+    name: "Cement",
+    unit: "bags",
+    quantity: 10,
+    actorId: "sup1",
+    actorName: "Suresh",
+    actorRole: "supervisor",
+    at: 200,
+  });
+  assert.equal(usage.actorRole, "supervisor");
+});
+
+test("prioritizeSitesByOnSite places sites with active crew on site first", () => {
+  const ordered = prioritizeSitesByOnSite([
+    { site: { name: "Alpha" }, hereCount: 0, assignedCount: 5 },
+    { site: { name: "Beta" }, hereCount: 2, assignedCount: 4 },
+    { site: { name: "Gamma" }, hereCount: 4, assignedCount: 4 },
+    { site: { name: "Delta" }, hereCount: 0, assignedCount: 1 },
+  ]);
+  assert.deepEqual(
+    ordered.map(item => item.site.name),
+    ["Gamma", "Beta", "Alpha", "Delta"]
+  );
+});
+
+test("siteConsumptionPercent returns 0 when empty and averages utilization across mixed units", () => {
+  assert.equal(siteConsumptionPercent([]), 0);
+  assert.equal(
+    siteConsumptionPercent([
+      { quantity: 100, usedQuantity: 50 },
+      { quantity: 20, usedQuantity: 5 },
+    ]),
+    38
+  );
+});
+
+test("presetQuantity computes bounded clean preset quantities", () => {
+  assert.equal(presetQuantity(0, 0.5), 0);
+  assert.equal(presetQuantity(100, 0.25), 25);
+  assert.equal(presetQuantity(33, 0.5), 16.5);
+  assert.equal(presetQuantity(10, 1), 10);
 });

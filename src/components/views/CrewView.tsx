@@ -355,7 +355,18 @@ export function CrewView() {
                             <div className="truncate font-bold transition-colors group-hover:text-primary">{p.name}</div>
                             <div className="truncate text-xs text-muted-foreground">
                               {[p.jobTitle, p.team, p.phone || p.email].filter(Boolean).join(" · ")}
-                              {p.appRole !== "worker" && <span className="ml-1.5 rounded bg-accent px-1 text-[10px] font-bold text-primary uppercase">{roleLabel(p.appRole)}</span>}
+                              {p.appRole !== "worker" && (
+                                <span
+                                  className={cn(
+                                    "ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase",
+                                    p.appRole === "supervisor"
+                                      ? "bg-warning-soft text-warning-foreground"
+                                      : "bg-accent text-primary"
+                                  )}
+                                >
+                                  {roleLabel(p.appRole)}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>

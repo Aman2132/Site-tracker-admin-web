@@ -71,8 +71,13 @@ interface LiveStore {
   inventoryUsage: InventoryUsageRecord[];
   createProject: typeof admin.createProject;
   addProjectStock: typeof admin.addProjectStock;
+  updateProjectStock: typeof admin.updateProjectStock;
+  deleteProjectStock: typeof admin.deleteProjectStock;
   allocateProjectStock: typeof admin.allocateProjectStock;
+  updateSiteAllocation: typeof admin.updateSiteAllocation;
+  deleteSiteAllocation: typeof admin.deleteSiteAllocation;
   recordInventoryUsage: typeof admin.recordInventoryUsage;
+  markInventoryReviewed: typeof admin.markInventoryReviewed;
   createSite: typeof admin.createSite;
   setSiteStatus: typeof admin.setSiteStatus;
   setProjectStatus: typeof admin.setProjectStatus;
@@ -180,7 +185,7 @@ export function LiveStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const crew = useMemo(() => deriveCrew(people ?? [], positions ?? {}, now), [people, positions, now]);
-  const roster = useMemo(() => crew.filter(c => c.appRole === "worker"), [crew]);
+  const roster = useMemo(() => crew.filter(c => c.appRole === "worker" || c.appRole === "supervisor"), [crew]);
   useEffect(() => {
     const myUid = firebase().auth.currentUser?.uid;
     currentActorName = people?.find(p => p.id === myUid)?.name ?? "";
@@ -214,8 +219,13 @@ export function LiveStoreProvider({ children }: { children: ReactNode }) {
 const ACTIONS = {
   createProject: admin.createProject,
   addProjectStock: admin.addProjectStock,
+  updateProjectStock: admin.updateProjectStock,
+  deleteProjectStock: admin.deleteProjectStock,
   allocateProjectStock: admin.allocateProjectStock,
+  updateSiteAllocation: admin.updateSiteAllocation,
+  deleteSiteAllocation: admin.deleteSiteAllocation,
   recordInventoryUsage: admin.recordInventoryUsage,
+  markInventoryReviewed: admin.markInventoryReviewed,
   createSite: admin.createSite,
   setSiteStatus: admin.setSiteStatus,
   setProjectStatus: admin.setProjectStatus,

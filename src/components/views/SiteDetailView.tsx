@@ -1,14 +1,14 @@
 "use client";
 
 import { describeChanges } from "@/lib/auditLog";
-import { AlertTriangle, ArrowLeft, Boxes, Building2, CalendarDays, ChevronDown, Clock, Crosshair, FolderKanban, ImageIcon, Trash2, UserPlus, UserRound, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Boxes, Building2, CalendarDays, Camera, ChevronDown, Clock, Crosshair, FolderKanban, ImageIcon, Pencil, Plus, Trash2, UserPlus, UserRound, Users } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { useIsSuperadmin } from "@/components/auth/AuthProvider";
+import { useAdmin, useIsSuperadmin } from "@/components/auth/AuthProvider";
 import { BarCompare } from "@/components/charts/BarCompare";
 import { ActivityFeed } from "@/components/domain/ActivityFeed";
 import { AssignCrewSheet } from "@/components/domain/AssignSheet";
@@ -17,12 +17,21 @@ import { DeleteRecordDialog } from "@/components/domain/DeleteRecordDialog";
 import { EmptyState, Panel } from "@/components/domain/Panel";
 import { PersonAvatar } from "@/components/domain/PersonAvatar";
 import { PhotoThumb } from "@/components/domain/PhotoThumb";
+import {
+  ActorRoleBadge,
+  InventoryProgressBar,
+  InventoryUsageDialog,
+  SiteAllocationDialog,
+  StockAlertBadge,
+  SupervisorUpdateBadge,
+} from "@/components/domain/ProjectInventoryDialogs";
 import { CrewMap } from "@/components/domain/CrewMap";
 import { SiteStatusBadge } from "@/components/domain/SiteStatusBadge";
 import { StatusChip } from "@/components/domain/StatusDot";
 import { useDialogs } from "@/components/layout/DialogsProvider";
 import { CountUp, Stagger, StaggerItem } from "@/components/motion";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,18 +39,36 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatDate, formatHours, formatWeekday, plural, timeAgo } from "@/lib/format";
+import { formatDate, formatDateTime, formatHours, formatWeekday, plural, timeAgo } from "@/lib/format";
 import { hoursOnDay, isOnShift, lastNDays } from "@/lib/insights";
+import { formatQuantity } from "@/lib/inventory";
+import { availableAtSite, isSupervisorHighlighted, siteConsumptionPercent } from "@/lib/projectInventory";
 import { DAY, HOUR, dayStart } from "@/lib/time";
 import { attempt, useLiveStore, useNow } from "@/lib/store";
 import { useTarget } from "@/lib/useTarget";
 import { cn } from "@/lib/utils";
 
-import type { SiteStatus } from "@/types/domain";
+import type { SiteInventoryAllocation, SitePhoto, SiteStatus } from "@/types/domain";
 
 export function SiteDetailView({ id }: { id: string }) {
-  const { sites, projects, siteInventory, inventory, roster: crew, sessions, photos, events, setSiteStatus, setSiteProject, deleteSite } = useLiveStore();
+  const {
+    sites,
+    projects,
+    projectInventory,
+    siteInventory,
+    inventoryUsage,
+    inventory,
+    roster: crew,
+    sessions,
+    photos,
+    events,
+    setSiteStatus,
+    setSiteProject,
+    deleteSite,
+    deleteSiteAllocation,
+  } = useLiveStore();
   const now = useNow();
+  const admin = useAdmin();
   const { openAddCrew } = useDialogs();
   const assign = useTarget();
   const router = useRouter();
@@ -49,7 +76,30 @@ export function SiteDetailView({ id }: { id: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
+  const [allocDialog, setAllocDialog] = useState<{ open: boolean; allocation?: SiteInventoryAllocation | null }>({
+    open: false,
+    allocation: null,
+  });
+  const [usageDialog, setUsageDialog] = useState<{ open: boolean; allocationId?: string }>({ open: false });
+  const [deletingAlloc, setDeletingAlloc] = useState<SiteInventoryAllocation | null>(null);
+  const [busyAlloc, setBusyAlloc] = useState(false);
+  const [proof, setProof] = useState<{ photos: SitePhoto[]; openId: string } | null>(null);
   const site = sites.find(s => s.id === id);
+
+  const siteAllocations = useMemo(
+    () =>
+      siteInventory
+        .filter(a => a.siteId === id)
+        .sort(
+          (a, b) =>
+            Number(isSupervisorHighlighted(b)) - Number(isSupervisorHighlighted(a)) ||
+            b.allocatedAt - a.allocatedAt
+        ),
+    [siteInventory, id]
+  );
+  const siteUsage = useMemo(() => inventoryUsage.filter(u => u.siteId === id), [inventoryUsage, id]);
+  const siteLegacyInventory = useMemo(() => inventory.filter(i => i.siteId === id), [inventory, id]);
+  const photoById = useMemo(() => new Map(photos.map(p => [p.id, p])), [photos]);
 
   const data = useMemo(() => {
     if (!site) return null;
@@ -92,7 +142,8 @@ export function SiteDetailView({ id }: { id: string }) {
   const here = crew.filter(c => isOnShift(c) && c.currentSiteId === site.id);
   const gallery = data.photos.slice(0, 8);
   const project = projects.find(value => value.id === site.projectId);
-  const hasProjectStock = siteInventory.some(allocation => allocation.siteId === site.id);
+  const projectStockForSite = project ? projectInventory.filter(item => item.projectId === project.id) : [];
+  const hasProjectStock = siteAllocations.length > 0;
   const changeProject = (projectId?: string) => {
     if (hasProjectStock) {
       toast.error("This site has project stock", { description: "It cannot move projects while it has inventory allocations. Move or close those allocations first." });
@@ -182,6 +233,204 @@ export function SiteDetailView({ id }: { id: string }) {
               )}
             </div>
           </div>
+        </StaggerItem>
+
+        <StaggerItem className="grid gap-5 xl:grid-cols-[1.2fr_1fr]">
+          <Panel
+            title="Site inventory & allocations"
+            description={
+              project
+                ? `${siteAllocations.length} allocated item(s) from ${project.name}${
+                    siteAllocations.length > 0 ? ` · ${siteConsumptionPercent(siteAllocations)}% consumed` : ""
+                  }`
+                : "Attach this site to a project to allocate project stock."
+            }
+            action={
+              <div className="flex flex-wrap gap-2">
+                {project && projectStockForSite.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-lg"
+                    onClick={() => setAllocDialog({ open: true, allocation: null })}
+                  >
+                    <Boxes /> Allocate stock
+                  </Button>
+                )}
+                {siteAllocations.length > 0 && (
+                  <Button
+                    size="sm"
+                    className="rounded-lg"
+                    onClick={() => setUsageDialog({ open: true })}
+                  >
+                    <Plus /> Record usage
+                  </Button>
+                )}
+                <Link
+                  href="/inventory"
+                  className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "rounded-lg")}
+                >
+                  Open inventory
+                </Link>
+              </div>
+            }
+          >
+            {siteAllocations.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {project
+                  ? "No project stock has been allocated to this site yet."
+                  : "This site is not attached to a project yet."}
+              </p>
+            ) : (
+              <ul className="divide-y">
+                {siteAllocations.map(alloc => {
+                  const left = availableAtSite(alloc);
+                  const highlighted = isSupervisorHighlighted(alloc);
+                  return (
+                    <li
+                      key={alloc.id}
+                      className={cn(
+                        "space-y-2 py-3.5",
+                        highlighted && "-mx-3 rounded-xl bg-warning-soft/35 px-3"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{alloc.name}</span>
+                            <StockAlertBadge total={alloc.quantity} available={left} outLabel="Depleted" />
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            Allocated {formatDateTime(alloc.allocatedAt)}
+                          </div>
+                          {alloc.supervisorNote && (
+                            <p className="mt-0.5 text-xs text-muted-foreground">{alloc.supervisorNote}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <div className="mr-1 text-right">
+                            <div className={cn("font-semibold tabular-nums", left < 0 && "text-danger")}>
+                              {left < 0 ? `${formatQuantity(left)} ${alloc.unit}` : `${formatQuantity(left)} ${alloc.unit} left`}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              of {formatQuantity(alloc.quantity)} ({formatQuantity(alloc.usedQuantity)} used)
+                            </div>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="rounded-lg"
+                            title="Edit allocation"
+                            onClick={() => setAllocDialog({ open: true, allocation: alloc })}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="rounded-lg text-muted-foreground hover:text-danger"
+                            title="Remove allocation"
+                            onClick={() => setDeletingAlloc(alloc)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <InventoryProgressBar total={alloc.quantity} used={alloc.usedQuantity} />
+                      <SupervisorUpdateBadge item={alloc} collectionName="siteInventory" id={alloc.id} compact />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {siteLegacyInventory.length > 0 && (
+              <div className="mt-4 border-t border-border pt-4">
+                <div className="mb-2 flex items-center justify-between text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                  <span>Legacy deliveries ({siteLegacyInventory.length})</span>
+                  <Link href="/inventory" className="text-primary hover:underline">
+                    Manage in Inventory
+                  </Link>
+                </div>
+                <ul className="space-y-2">
+                  {siteLegacyInventory.slice(0, 5).map(entry => (
+                    <li
+                      key={entry.id}
+                      className={cn(
+                        "rounded-xl border border-border p-2.5 text-xs",
+                        isSupervisorHighlighted(entry) && "border-warning/40 bg-warning-soft/35"
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">{entry.name}</span>
+                        <span className="tabular-nums font-semibold">
+                          {formatQuantity(entry.quantity)} {entry.unit} ({formatQuantity(entry.usedQuantity)} used)
+                        </span>
+                      </div>
+                      <div className="mt-1">
+                        <SupervisorUpdateBadge item={entry} collectionName="inventory" id={entry.id} compact />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Site usage history"
+            description={`${siteUsage.length} recorded consumption ${siteUsage.length === 1 ? "entry" : "entries"}`}
+          >
+            {siteUsage.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No usage recorded at this site yet.</p>
+            ) : (
+              <ul className="max-h-[420px] divide-y overflow-y-auto pr-1 scrollbar-thin">
+                {siteUsage.map(entry => {
+                  const proofPhotos = entry.proofPhotoIds
+                    .map(pid => photoById.get(pid))
+                    .filter((p): p is SitePhoto => p != null);
+                  return (
+                    <li
+                      key={entry.id}
+                      className={cn("py-3", entry.actorRole === "supervisor" && "-mx-2 rounded-lg bg-warning-soft/25 px-2")}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">
+                              −{formatQuantity(entry.quantity)} {entry.unit} · {entry.name}
+                            </span>
+                            <ActorRoleBadge role={entry.actorRole} />
+                          </div>
+                          <div className="mt-0.5 text-xs text-muted-foreground">
+                            {entry.actorName || "Unknown"} · {formatDateTime(entry.at)}
+                          </div>
+                          {entry.note && <p className="mt-1 text-xs text-muted-foreground">{entry.note}</p>}
+                        </div>
+                        {proofPhotos.length > 0 && (
+                          <div className="flex shrink-0 gap-1">
+                            {proofPhotos.map(ph => (
+                              <button
+                                key={ph.id}
+                                type="button"
+                                onClick={() => setProof({ photos: proofPhotos, openId: ph.id })}
+                                className="relative size-10 overflow-hidden rounded-md border border-border"
+                                aria-label="Open proof photo"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element -- remote thumbnail */}
+                                <img src={ph.thumbUrl} alt="" className="size-full object-cover" />
+                                <Camera className="absolute right-0.5 bottom-0.5 size-2.5 text-white drop-shadow" />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
         </StaggerItem>
 
         <StaggerItem className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -360,6 +609,64 @@ export function SiteDetailView({ id }: { id: string }) {
       </DeleteRecordDialog>
       <AssignCrewSheet key={assign.key} siteId={assign.id} open={assign.open} onOpenChange={assign.setOpen} />
       <DeletableLightbox photos={gallery} openId={openPhoto} onClose={() => setOpenPhoto(null)} onChange={setOpenPhoto} />
+      {proof && (
+        <DeletableLightbox
+          photos={proof.photos}
+          openId={proof.openId}
+          onClose={() => setProof(null)}
+          onChange={id => setProof(p => (p ? { ...p, openId: id } : p))}
+        />
+      )}
+      <SiteAllocationDialog
+        open={allocDialog.open}
+        onOpenChange={open => setAllocDialog(s => ({ ...s, open }))}
+        sites={[site]}
+        items={projectStockForSite}
+        fixedSiteId={site.id}
+        allocation={allocDialog.allocation}
+      />
+      <InventoryUsageDialog
+        open={usageDialog.open}
+        onOpenChange={open => setUsageDialog(s => ({ ...s, open }))}
+        allocations={siteAllocations}
+        photos={data.photos}
+        sites={[site]}
+        actor={{ id: admin.uid, name: admin.profile.name, role: "admin" }}
+        initialAllocationId={usageDialog.allocationId}
+      />
+      <Dialog open={deletingAlloc != null} onOpenChange={open => !open && !busyAlloc && setDeletingAlloc(null)}>
+        <DialogContent className="rounded-xl sm:max-w-[420px]">
+          <DialogTitle>Remove site allocation?</DialogTitle>
+          <DialogDescription>
+            {deletingAlloc && `${deletingAlloc.name} (${formatQuantity(deletingAlloc.quantity)} ${deletingAlloc.unit}). `}
+            Its quantity will return to the parent project&apos;s unallocated pool.
+          </DialogDescription>
+          <div className="flex gap-2 pt-2">
+            <Button variant="outline" className="flex-1" onClick={() => setDeletingAlloc(null)} disabled={busyAlloc}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              className="flex-1"
+              disabled={busyAlloc}
+              onClick={async () => {
+                if (!deletingAlloc) return;
+                setBusyAlloc(true);
+                const res = await attempt(
+                  `Deleted site allocation "${deletingAlloc.name}"`,
+                  () => deleteSiteAllocation(deletingAlloc.id),
+                  { targetType: "inventory", targetId: deletingAlloc.id }
+                );
+                setBusyAlloc(false);
+                if (res) toast.success("Site allocation removed");
+                setDeletingAlloc(null);
+              }}
+            >
+              <Trash2 /> Remove
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

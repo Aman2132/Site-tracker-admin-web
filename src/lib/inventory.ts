@@ -44,6 +44,11 @@ export function toInventory(id: string, data: Record<string, unknown>): Inventor
           }))
       : ([] as InventoryUsage[]),
     editedAt: typeof data.editedAt === "number" ? data.editedAt : undefined,
+    supervisorUpdatedAt: typeof data.supervisorUpdatedAt === "number" ? data.supervisorUpdatedAt : undefined,
+    supervisorUpdatedBy: typeof data.supervisorUpdatedBy === "string" && data.supervisorUpdatedBy ? data.supervisorUpdatedBy : undefined,
+    supervisorUpdatedById: typeof data.supervisorUpdatedById === "string" && data.supervisorUpdatedById ? data.supervisorUpdatedById : undefined,
+    supervisorUpdateSummary: typeof data.supervisorUpdateSummary === "string" && data.supervisorUpdateSummary ? data.supervisorUpdateSummary : undefined,
+    supervisorReviewedAt: typeof data.supervisorReviewedAt === "number" ? data.supervisorReviewedAt : undefined,
   };
 }
 
