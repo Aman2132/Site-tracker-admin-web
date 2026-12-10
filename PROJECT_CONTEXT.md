@@ -56,6 +56,8 @@ behaviour, finish the reply with one line, e.g.:
 
 | Date | Change | Docs updated |
 |---|---|---|
+| 2026-12-10 | Collapsed crew site access into a compact summary and management drawer; replaced all inventory access checkboxes with shield state buttons and grant/revoke confirmation dialogs. | yes |
+| 2026-12-10 | Added current-site banner and searchable, paginated per-site inventory permission controls to crew full profiles; supports multiple independent grants using existing rules. | yes |
 | 2026-12-10 | Placed stock units beside quantities in the project stock distribution summary cards. | yes |
 | 2026-12-10 | Added inline per-site stock allocation inside the project stock distribution drawer, using the existing audited transaction and live totals. No Firebase contract change. | yes |
 | 2026-12-10 | Made entire crew row headers expand/collapse quick details while preserving name-to-profile links; added pointer cursors and hover/focus feedback to crew rows and assigned-people cards, with reduced-motion support. | yes |
