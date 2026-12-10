@@ -288,6 +288,12 @@ export async function recordInventoryUsage(input: InventoryUsageInput, actor: { 
     const available = availableAtSite({ quantity: Number(allocation.quantity ?? 0), usedQuantity: Number(allocation.usedQuantity ?? 0) });
     const problem = usageProblem(available, input.quantity);
     if (problem) throw new Error(problem);
+    const photoIds = [...new Set(input.proofPhotoIds ?? [])];
+    if (photoIds.length > 6) throw new Error("Attach up to 6 proof photos.");
+    for (const id of photoIds) {
+      const photo = await transaction.get(doc(db, "photos", id));
+      if (!photo.exists() || photo.data().siteId !== allocation.siteId || photo.data().mediaType === "video") throw new Error("Choose available photos from this site.");
+    }
     const projectItemRef = doc(db, "projectInventory", String(allocation.projectItemId ?? ""));
     transaction.update(allocationRef, { usedQuantity: increment(input.quantity) });
     transaction.update(projectItemRef, { usedQuantity: increment(input.quantity) });
@@ -300,13 +306,14 @@ export async function recordInventoryUsage(input: InventoryUsageInput, actor: { 
       unit: String(allocation.unit ?? ""),
       quantity: input.quantity,
       ...(input.note?.trim() ? { note: input.note.trim() } : {}),
-      proofPhotoIds: input.proofPhotoIds ?? [],
+      proofPhotoIds: photoIds,
       actorId: actor.id,
       actorName: actor.name,
       actorRole: actor.role,
       at: Date.now(),
       createdAt: serverTimestamp(),
     });
+    for (const photoId of photoIds) transaction.set(doc(db, "inventoryPhotoLinks", photoId), { siteId: String(allocation.siteId), usageId: usageRef.id });
   });
   return usageRef.id;
 }
@@ -494,12 +501,30 @@ export async function setSiteCrew(siteId: string, addIds: string[], removeIds: s
   const { db } = firebase();
   const batch = writeBatch(db);
   for (const id of addIds) batch.update(doc(db, "people", id), { siteIds: arrayUnion(siteId) });
-  for (const id of removeIds) batch.update(doc(db, "people", id), { siteIds: arrayRemove(siteId) });
+  for (const id of removeIds) batch.update(doc(db, "people", id), { siteIds: arrayRemove(siteId), inventoryEditSiteIds: arrayRemove(siteId) });
   await batch.commit();
 }
 
 export async function setPersonSites(personId: string, siteIds: string[]): Promise<void> {
-  await updateDoc(doc(firebase().db, "people", personId), { siteIds });
+  const { db } = firebase();
+  await runTransaction(db, async transaction => {
+    const ref = doc(db, "people", personId);
+    const snap = await transaction.get(ref);
+    const granted: string[] = snap.data()?.inventoryEditSiteIds ?? [];
+    transaction.update(ref, { siteIds, inventoryEditSiteIds: granted.filter(id => siteIds.includes(id)) });
+  });
+}
+
+/** Grant only within a person's current assignment; role does not change. */
+export async function setInventoryEditAccess(personId: string, siteId: string, enabled: boolean): Promise<void> {
+  const { db } = firebase();
+  await runTransaction(db, async transaction => {
+    const ref = doc(db, "people", personId);
+    const snap = await transaction.get(ref);
+    if (!snap.exists() || !(snap.data().siteIds ?? []).includes(siteId)) throw new Error("This person is no longer assigned to the site.");
+    if (snap.data().active === false) throw new Error("This account is deactivated.");
+    transaction.update(ref, { inventoryEditSiteIds: enabled ? arrayUnion(siteId) : arrayRemove(siteId) });
+  });
 }
 
 export async function setCrewActive(personId: string, name: string, active: boolean): Promise<void> {

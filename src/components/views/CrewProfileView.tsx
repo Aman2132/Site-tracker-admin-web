@@ -47,6 +47,9 @@ import { attendanceFor, isOnShift, lastNDays, overlappingSessionIds } from "@/li
 import { downloadCrewTimesheetCsv } from "@/lib/timesheetExport";
 import { HOUR } from "@/lib/time";
 import { attempt, useLiveStore, useNow } from "@/lib/store";
+import { prioritizeSites } from "@/lib/sitePriority";
+import { usePersonSiteVisits } from "@/lib/usePersonSiteVisits";
+import { SiteCheckInBadge } from "@/components/domain/SiteCheckInBadge";
 import { useTarget } from "@/lib/useTarget";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +62,7 @@ export function CrewProfileView({ id }: { id: string }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const person = crew.find(c => c.id === id);
+  const visits = usePersonSiteVisits(person?.id);
   const assign = useTarget();
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -103,9 +107,10 @@ export function CrewProfileView({ id }: { id: string }) {
     );
   }
 
-  const mySites = sites.filter(s => person.siteIds.includes(s.id));
   // One answer to "where are they now", shared with the status chip and the Assigned sites badge.
   const currentSite = isOnShift(person) ? sites.find(s => s.id === person.currentSiteId) : undefined;
+  const priority = prioritizeSites(sites.filter(site => person.siteIds.includes(site.id)), currentSite?.id, visits);
+  const mySites = priority.sites;
   const deactivated = person.status === "deactivated";
 
   return (
@@ -327,7 +332,7 @@ export function CrewProfileView({ id }: { id: string }) {
                         <div className="truncate text-sm font-bold">{s.name}</div>
                         <div className="text-xs text-muted-foreground">{s.code}</div>
                       </div>
-                      {s.id === currentSite?.id && <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-bold text-success">Working now</span>}
+                      <SiteCheckInBadge current={s.id === currentSite?.id} previous={s.id === priority.lastCheckedInSiteId} />
                     </Link>
                   </li>
                 ))}

@@ -60,6 +60,7 @@ export function deriveCrew(people: PersonDoc[], positions: Record<string, Positi
       status,
       kind: lastFix != null && now - lastFix <= STALE_AFTER_MS ? (position?.kind ?? "still") : "stale",
       siteIds: person.siteIds ?? [],
+      inventoryEditSiteIds: person.inventoryEditSiteIds ?? [],
       currentSiteId: checkedIn && position?.siteId ? position.siteId : undefined,
       battery: position?.battery,
       accuracy: position?.accuracy != null ? Math.round(position.accuracy) : undefined,

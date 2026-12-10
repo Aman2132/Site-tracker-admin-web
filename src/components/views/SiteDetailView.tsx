@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useAdmin, useIsSuperadmin } from "@/components/auth/AuthProvider";
 import { BarCompare } from "@/components/charts/BarCompare";
 import { ActivityFeed } from "@/components/domain/ActivityFeed";
+import { AssignedPeoplePanel } from "@/components/domain/AssignedPeoplePanel";
 import { AssignCrewSheet } from "@/components/domain/AssignSheet";
 import { DeletableLightbox } from "@/components/domain/DeletableLightbox";
 import { DeleteRecordDialog } from "@/components/domain/DeleteRecordDialog";
@@ -27,7 +28,6 @@ import {
 } from "@/components/domain/ProjectInventoryDialogs";
 import { CrewMap } from "@/components/domain/CrewMap";
 import { SiteStatusBadge } from "@/components/domain/SiteStatusBadge";
-import { StatusChip } from "@/components/domain/StatusDot";
 import { useDialogs } from "@/components/layout/DialogsProvider";
 import { CountUp, Stagger, StaggerItem } from "@/components/motion";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -39,7 +39,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatDate, formatDateTime, formatHours, formatWeekday, plural, timeAgo } from "@/lib/format";
+import { formatDate, formatDateTime, formatWeekday, timeAgo } from "@/lib/format";
 import { hoursOnDay, isOnShift, lastNDays } from "@/lib/insights";
 import { formatQuantity } from "@/lib/inventory";
 import { availableAtSite, isSupervisorHighlighted, siteConsumptionPercent } from "@/lib/projectInventory";
@@ -59,6 +59,7 @@ export function SiteDetailView({ id }: { id: string }) {
     inventoryUsage,
     inventory,
     roster: crew,
+    crew: allPeople,
     sessions,
     photos,
     events,
@@ -138,6 +139,7 @@ export function SiteDetailView({ id }: { id: string }) {
     );
   }
 
+  const totalAssignedPeople = allPeople.filter(person => person.siteIds.includes(site.id)).length;
   const assigned = crew.filter(c => c.siteIds.includes(site.id) && c.status !== "deactivated");
   const here = crew.filter(c => isOnShift(c) && c.currentSiteId === site.id);
   const gallery = data.photos.slice(0, 8);
@@ -233,6 +235,10 @@ export function SiteDetailView({ id }: { id: string }) {
               )}
             </div>
           </div>
+        </StaggerItem>
+
+        <StaggerItem>
+          <AssignedPeoplePanel key={site.id} scopeId={`site:${site.id}`} scopeName={site.name} people={allPeople} sites={[site]} hoursToday={data.todayHoursBy} onManage={() => assign.show(site.id)} />
         </StaggerItem>
 
         <StaggerItem className="grid gap-5 xl:grid-cols-[1.2fr_1fr]">
@@ -392,7 +398,7 @@ export function SiteDetailView({ id }: { id: string }) {
                   return (
                     <li
                       key={entry.id}
-                      className={cn("py-3", entry.actorRole === "supervisor" && "-mx-2 rounded-lg bg-warning-soft/25 px-2")}
+                      className={cn("py-3", entry.actorRole !== "admin" && "-mx-2 rounded-lg bg-warning-soft/25 px-2")}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
@@ -482,43 +488,11 @@ export function SiteDetailView({ id }: { id: string }) {
           </Panel>
         </StaggerItem>
 
-        <StaggerItem className="grid gap-5 xl:grid-cols-[1fr_1.4fr]">
+        <StaggerItem>
           <Panel title="Crew hours at this site" description="Last 7 days">
             <BarCompare data={data.perDay} valueLabel="Hours" formatValue={v => `${v}h`} height={250} />
           </Panel>
-          <Panel
-            title="Assigned crew"
-            description={plural(assigned.length, "person", "people")}
-            action={<Button variant="ghost" size="sm" className="rounded-lg" onClick={() => assign.show(site.id)}>Manage</Button>}
-          >
-            <div className="overflow-x-auto scrollbar-thin">
-              <table className="w-full min-w-[480px] text-sm">
-                <tbody>
-                  {assigned.map(p => (
-                    <tr key={p.id} className="border-b border-border/70 last:border-0">
-                      <td className="py-2.5 pr-3">
-                        <Link href={`/crew/${p.id}`} className="flex items-center gap-3 hover:text-primary">
-                          <PersonAvatar person={p} size="sm" />
-                          <div>
-                            <div className="font-bold">{p.name}</div>
-                            <div className="text-xs text-muted-foreground">{p.jobTitle}</div>
-                          </div>
-                        </Link>
-                      </td>
-                      <td className="px-3 py-2.5"><StatusChip status={p.status} since={p.lastSeenAt} /></td>
-                      <td className="px-3 py-2.5 text-right text-xs whitespace-nowrap text-muted-foreground">
-                        {data.todayHoursBy(p.id) > 0 && (
-                          <>
-                            <b className="text-sm text-foreground tabular-nums">{formatHours(data.todayHoursBy(p.id))}</b> today
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
+
         </StaggerItem>
 
         <StaggerItem className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
@@ -603,7 +577,7 @@ export function SiteDetailView({ id }: { id: string }) {
             <li><b>{sessions.filter(s => s.siteId === site.id).length} check-in sessions & work hours</b></li>
             <li><b>{inventory.filter(i => i.siteId === site.id).length} logged delivery & inventory entries</b></li>
             <li><b>{data.events.length} activity feed records</b></li>
-            <li>Site assignments ({assigned.length} crew {assigned.length === 1 ? "member" : "members"} will have this site unassigned)</li>
+            <li>Site assignments ({totalAssignedPeople} {totalAssignedPeople === 1 ? "person" : "people"} will have this site unassigned)</li>
           </ul>
         </div>
       </DeleteRecordDialog>

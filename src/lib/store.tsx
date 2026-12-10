@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { collection, doc, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { onValue, ref } from "firebase/database";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -83,6 +83,7 @@ interface LiveStore {
   setProjectStatus: typeof admin.setProjectStatus;
   setSiteProject: typeof admin.setSiteProject;
   setSiteCrew: typeof admin.setSiteCrew;
+  setInventoryEditAccess: typeof admin.setInventoryEditAccess;
   setPersonSites: typeof admin.setPersonSites;
   setCrewActive: typeof admin.setCrewActive;
   updatePersonDetails: typeof admin.updatePersonDetails;
@@ -107,12 +108,19 @@ export function LiveStoreProvider({ children }: { children: ReactNode }) {
   const [sites, setSites] = useState<Site[] | null>(null);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [rawSessions, setRawSessions] = useState<PresenceSession[]>([]);
-  const [photos, setPhotos] = useState<SitePhoto[]>([]);
+  const [recentPhotos, setRecentPhotos] = useState<SitePhoto[]>([]);
+  const [inventoryProofPhotos, setInventoryProofPhotos] = useState<SitePhoto[]>([]);
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [inventory, setInventory] = useState<InventoryEntry[]>([]);
   const [projectInventory, setProjectInventory] = useState<ProjectInventoryItem[]>([]);
   const [siteInventory, setSiteInventory] = useState<SiteInventoryAllocation[]>([]);
   const [inventoryUsage, setInventoryUsage] = useState<InventoryUsageRecord[]>([]);
+  const photos = useMemo(() => {
+    const proofIds = new Set(inventoryUsage.flatMap(usage => usage.proofPhotoIds));
+    const byId = new Map(inventoryProofPhotos.filter(photo => proofIds.has(photo.id)).map(photo => [photo.id, photo]));
+    recentPhotos.forEach(photo => byId.set(photo.id, photo));
+    return [...byId.values()].sort((a, b) => b.takenAt - a.takenAt);
+  }, [recentPhotos, inventoryProofPhotos, inventoryUsage]);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -164,7 +172,7 @@ export function LiveStoreProvider({ children }: { children: ReactNode }) {
       ),
       onSnapshot(
         query(collection(db, "photos"), orderBy("takenAt", "desc"), limit(PHOTO_LIMIT)),
-        snap => setPhotos(snap.docs.map(d => toPhoto(d.id, d.data()))),
+        snap => setRecentPhotos(snap.docs.map(d => toPhoto(d.id, d.data()))),
         fail("photos")
       ),
       onSnapshot(
@@ -183,6 +191,22 @@ export function LiveStoreProvider({ children }: { children: ReactNode }) {
     ];
     return () => unsubscribers.forEach(unsubscribe => unsubscribe());
   }, []);
+
+  // Usage proofs must remain visible even after they leave the recent gallery window.
+  const missingProofKey = useMemo(() => {
+    const recent = new Set(recentPhotos.map(photo => photo.id));
+    return [...new Set(inventoryUsage.flatMap(usage => usage.proofPhotoIds))].filter(id => !recent.has(id)).sort().join(',');
+  }, [recentPhotos, inventoryUsage]);
+  useEffect(() => {
+    const resolved = new Map<string, SitePhoto>();
+    if (!missingProofKey) return;
+    const stops = missingProofKey.split(',').map(id => onSnapshot(doc(firebase().db, "photos", id), snap => {
+      if (snap.exists()) resolved.set(id, toPhoto(id, snap.data()));
+      else resolved.delete(id);
+      setInventoryProofPhotos([...resolved.values()]);
+    }, () => { resolved.delete(id); setInventoryProofPhotos([...resolved.values()]); }));
+    return () => stops.forEach(stop => stop());
+  }, [missingProofKey]);
 
   const crew = useMemo(() => deriveCrew(people ?? [], positions ?? {}, now), [people, positions, now]);
   const roster = useMemo(() => crew.filter(c => c.appRole === "worker" || c.appRole === "supervisor"), [crew]);
@@ -231,6 +255,7 @@ const ACTIONS = {
   setProjectStatus: admin.setProjectStatus,
   setSiteProject: admin.setSiteProject,
   setSiteCrew: admin.setSiteCrew,
+  setInventoryEditAccess: admin.setInventoryEditAccess,
   setPersonSites: admin.setPersonSites,
   setCrewActive: admin.setCrewActive,
   updatePersonDetails: admin.updatePersonDetails,

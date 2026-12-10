@@ -7,6 +7,10 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { prioritizeSites } from "@/lib/sitePriority";
+import { usePersonSiteVisits } from "@/lib/usePersonSiteVisits";
+import { isOnShift } from "@/lib/insights";
+import { SiteCheckInBadge } from "./SiteCheckInBadge";
 import { attempt, useLiveStore } from "@/lib/store";
 
 import { SelectCard, TextInput } from "./FormBits";
@@ -26,6 +30,9 @@ export function AssignSitesSheet({
   const { crew, sites, setPersonSites } = useLiveStore();
   const person = crew.find(c => c.id === personId);
   const [selected, setSelected] = useState<string[]>(person?.siteIds ?? []);
+  const visits = usePersonSiteVisits(open ? person?.id : undefined);
+  const currentSiteId = person && isOnShift(person) ? person.currentSiteId : undefined;
+  const priority = prioritizeSites(sites, currentSiteId, Object.fromEntries(Object.entries(visits).filter(([id]) => person?.siteIds.includes(id))));
 
   const save = async () => {
     if (!person) return;
@@ -54,7 +61,7 @@ export function AssignSitesSheet({
           )}
         </SheetHeader>
         <div className="flex-1 space-y-2.5 overflow-y-auto p-6 scrollbar-thin">
-          {sites.map(site => {
+          {priority.sites.map(site => {
             const on = selected.includes(site.id);
             return (
               <SelectCard
@@ -73,6 +80,7 @@ export function AssignSitesSheet({
                       {site.status}
                     </div>
                   </div>
+                  <SiteCheckInBadge current={site.id === currentSiteId} previous={site.id === priority.lastCheckedInSiteId} />
                 </div>
               </SelectCard>
             );

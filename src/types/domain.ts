@@ -54,6 +54,7 @@ export interface CrewMember {
   kind: ActivityKind;
   /** Sites they're assigned to. */
   siteIds: string[];
+  inventoryEditSiteIds?: string[];
   /** Site they're checked in at right now, if any. */
   currentSiteId?: string;
   battery?: number;
@@ -180,6 +181,7 @@ export interface PersonDoc {
   active?: boolean;
   avatar?: string;
   siteIds?: string[];
+  inventoryEditSiteIds?: string[];
   email?: string;
   phone?: string;
   phoneNumber?: string;

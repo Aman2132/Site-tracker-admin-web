@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { useAdmin } from "@/components/auth/AuthProvider";
 import { DeletableLightbox } from "@/components/domain/DeletableLightbox";
 import { DeleteProjectDialog } from "@/components/domain/DeleteProjectDialog";
+import { AssignedPeoplePanel } from "@/components/domain/AssignedPeoplePanel";
 import { EmptyState, Panel } from "@/components/domain/Panel";
 import {
   ActorRoleBadge,
@@ -36,6 +37,8 @@ import {
   StockAlertBadge,
   SupervisorUpdateBadge,
 } from "@/components/domain/ProjectInventoryDialogs";
+import { ProjectStockRow } from "@/components/domain/ProjectStockRow";
+import { ProjectStockDistributionSheet } from "@/components/domain/ProjectStockDistributionSheet";
 import { SiteStatusBadge } from "@/components/domain/SiteStatusBadge";
 import { useDialogs } from "@/components/layout/DialogsProvider";
 import { Button } from "@/components/ui/button";
@@ -50,7 +53,7 @@ import {
 import { describeChanges } from "@/lib/auditLog";
 import { formatDateTime } from "@/lib/format";
 import { formatQuantity } from "@/lib/inventory";
-import { availableAtSite, availableToAllocate, isSupervisorHighlighted } from "@/lib/projectInventory";
+import { availableAtSite, isSupervisorHighlighted } from "@/lib/projectInventory";
 import { attempt, useLiveStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { ProjectInventoryItem, SiteInventoryAllocation, SitePhoto, SiteStatus } from "@/types/domain";
@@ -70,12 +73,14 @@ export function ProjectDetailView({ id }: { id: string }) {
     photos,
     sessions,
     roster: crew,
+    crew: allPeople,
     deleteProject,
     deleteProjectStock,
     deleteSiteAllocation,
   } = useLiveStore();
 
   const project = projects.find(value => value.id === id);
+  const [stockDistributionId, setStockDistributionId] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [addSiteOpen, setAddSiteOpen] = useState(false);
   const [stockDialog, setStockDialog] = useState<{ open: boolean; item?: ProjectInventoryItem | null }>({
@@ -253,6 +258,8 @@ export function ProjectDetailView({ id }: { id: string }) {
         </div>
       </div>
 
+      <AssignedPeoplePanel key={project.id} scopeId={`project:${project.id}`} scopeName={project.name} people={allPeople} sites={projectSites} project className="mb-5" />
+
       {/* Inventory summary strip */}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="surface rounded-2xl p-4">
@@ -283,7 +290,7 @@ export function ProjectDetailView({ id }: { id: string }) {
           )}
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-warning-foreground">
-            <Sparkles className="size-4 text-warning" /> Supervisor updates
+            <Sparkles className="size-4 text-warning" /> Inventory updates
           </div>
           <div className="mt-1.5 text-2xl font-semibold tracking-tight">{supervisorUpdatesCount}</div>
           <div className="text-xs text-warning-foreground/80">
@@ -295,80 +302,20 @@ export function ProjectDetailView({ id }: { id: string }) {
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel
           title="Project stock"
-          description="Edit quantities, allocate stock to sites, or review supervisor updates."
+          description="Select a stock item to see its site distribution. Use the action buttons to edit or delete."
         >
           {items.length === 0 ? (
             <p className="text-sm text-muted-foreground">No stock has been added yet.</p>
           ) : (
             <ul className="divide-y">
-              {items.map(item => {
-                const available = availableToAllocate(item);
-                const highlighted = isSupervisorHighlighted(item);
-                return (
-                  <li
-                    key={item.id}
-                    className={cn(
-                      "space-y-2 py-3.5",
-                      highlighted && "-mx-3 rounded-xl bg-warning-soft/35 px-3"
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold">{item.name}</span>
-                          <StockAlertBadge
-                            total={item.quantity}
-                            available={available}
-                            outLabel="Fully allocated"
-                          />
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {formatQuantity(available)} {item.unit} unallocated · {formatQuantity(item.allocatedQuantity)}{" "}
-                          allocated · {formatQuantity(item.usedQuantity)} used
-                        </div>
-                        {item.note && <p className="mt-0.5 text-xs text-muted-foreground">{item.note}</p>}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <div className="mr-1 text-right font-semibold tabular-nums">
-                          {formatQuantity(item.quantity)}{" "}
-                          <span className="font-normal text-muted-foreground">{item.unit}</span>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="rounded-lg"
-                          title="Edit project stock"
-                          onClick={() => setStockDialog({ open: true, item })}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="rounded-lg text-muted-foreground hover:text-danger"
-                          title="Delete project stock"
-                          onClick={() => setDeletingStock(item)}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
-                    </div>
-                    <InventoryProgressBar
-                      total={item.quantity}
-                      used={item.usedQuantity}
-                      allocated={item.allocatedQuantity}
-                    />
-                    <SupervisorUpdateBadge item={item} collectionName="projectInventory" id={item.id} compact />
-                  </li>
-                );
-              })}
+              {items.map(item => <ProjectStockRow key={item.id} item={item} onView={() => setStockDistributionId(item.id)} onEdit={() => setStockDialog({ open: true, item })} onDelete={() => setDeletingStock(item)} />)}
             </ul>
           )}
         </Panel>
 
         <Panel
           title="Site allocations"
-          description="Allocated stock per site. Admins can edit quantities and review supervisor updates."
+          description="Allocated stock per site. Admins can edit quantities and review inventory updates."
         >
           {allocations.length === 0 ? (
             <p className="text-sm text-muted-foreground">Allocate project stock to a site to make it available there.</p>
@@ -455,7 +402,7 @@ export function ProjectDetailView({ id }: { id: string }) {
                 return (
                   <li
                     key={entry.id}
-                    className={cn("p-4", entry.actorRole === "supervisor" && "bg-warning-soft/25")}
+                    className={cn("p-4", entry.actorRole !== "admin" && "bg-warning-soft/25")}
                   >
                     <div className="flex justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -551,6 +498,8 @@ export function ProjectDetailView({ id }: { id: string }) {
           )}
         </Panel>
       </div>
+
+      <ProjectStockDistributionSheet key={stockDistributionId ?? "closed"} item={items.find(item => item.id === stockDistributionId) ?? null} allocations={allocations} sites={projectSites} onClose={() => setStockDistributionId(null)} />
 
       <Dialog open={attachOpen} onOpenChange={setAttachOpen}>
         <DialogContent>
