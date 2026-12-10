@@ -49,7 +49,7 @@ import { HOUR } from "@/lib/time";
 import { attempt, useLiveStore, useNow } from "@/lib/store";
 import { prioritizeSites } from "@/lib/sitePriority";
 import { usePersonSiteVisits } from "@/lib/usePersonSiteVisits";
-import { SiteCheckInBadge } from "@/components/domain/SiteCheckInBadge";
+import { CrewSiteAccessPanel } from "@/components/domain/CrewSiteAccessPanel";
 import { useTarget } from "@/lib/useTarget";
 import { cn } from "@/lib/utils";
 
@@ -225,6 +225,17 @@ export function CrewProfileView({ id }: { id: string }) {
           </div>
         </StaggerItem>
 
+        <StaggerItem>
+          <CrewSiteAccessPanel
+            key={person.id}
+            person={person}
+            sites={mySites}
+            currentSite={currentSite}
+            lastCheckedInSiteId={priority.lastCheckedInSiteId}
+            onAssign={() => assign.show(person.id)}
+          />
+        </StaggerItem>
+
         {/* Stats */}
         <StaggerItem className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {[
@@ -303,7 +314,7 @@ export function CrewProfileView({ id }: { id: string }) {
           </div>
         </StaggerItem>
 
-        <StaggerItem className="grid gap-5 xl:grid-cols-[1fr_1fr_1fr]">
+        <StaggerItem className="grid gap-5 xl:grid-cols-2">
           <Panel title="Hours per day" description="This week">
             <BarCompare
               height={220}
@@ -316,28 +327,6 @@ export function CrewProfileView({ id }: { id: string }) {
                 color: c.late ? "var(--chart-3)" : "var(--chart-1)",
               }))}
             />
-          </Panel>
-          <Panel title="Assigned sites" action={<Button variant="ghost" size="sm" className="rounded-lg" onClick={() => assign.show(person.id)}>Edit</Button>}>
-            {mySites.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Not assigned to any site yet.</p>
-            ) : (
-              <ul className="space-y-2">
-                {mySites.map(s => (
-                  <li key={s.id}>
-                    <Link href={`/sites/${s.id}`} className="flex items-center gap-3 rounded-xl p-2.5 transition-colors hover:bg-muted">
-                      <span className="flex size-9 items-center justify-center rounded-xl text-white" style={{ backgroundColor: s.color }}>
-                        <Building2 className="size-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-bold">{s.name}</div>
-                        <div className="text-xs text-muted-foreground">{s.code}</div>
-                      </div>
-                      <SiteCheckInBadge current={s.id === currentSite?.id} previous={s.id === priority.lastCheckedInSiteId} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
           </Panel>
           <Panel title="Recent activity">
             {data.events.length ? (
