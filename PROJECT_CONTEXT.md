@@ -56,6 +56,7 @@ behaviour, finish the reply with one line, e.g.:
 
 | Date | Change | Docs updated |
 |---|---|---|
+| 2026-12-10 | Added inline per-site stock allocation inside the project stock distribution drawer, using the existing audited transaction and live totals. No Firebase contract change. | yes |
 | 2026-12-10 | Made entire crew row headers expand/collapse quick details while preserving name-to-profile links; added pointer cursors and hover/focus feedback to crew rows and assigned-people cards, with reduced-motion support. | yes |
 | 2026-12-10 | Made Assigned people summaries fully clickable; project stock rows now open responsive site-distribution drawers with allocation/use/remaining totals and search. Edit/delete/review remain independent. Added aggregation tests and browser checks; no Firebase changes. | yes |
 | 2026-12-10 | Crew drawer names now open full profiles directly; a separate Quick details control expands brief information and site-scoped inventory access. | yes |

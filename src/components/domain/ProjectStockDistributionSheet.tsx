@@ -1,15 +1,20 @@
 "use client";
 
-import { AlertTriangle, ArrowUpRight, Building2, Search } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Building2, Loader2, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { TextInput } from "./FormBits";
 import { EmptyState } from "./Panel";
 
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { describeFields } from "@/lib/auditLog";
 import { formatQuantity } from "@/lib/inventory";
+import { allocationProblem, availableToAllocate } from "@/lib/projectInventory";
 import { stockDistribution } from "@/lib/stockDistribution";
+import { attempt, useLiveStore } from "@/lib/store";
 import type { ProjectInventoryItem, Site, SiteInventoryAllocation } from "@/types/domain";
 
 export function ProjectStockDistributionSheet({
@@ -23,20 +28,59 @@ export function ProjectStockDistributionSheet({
   sites: Site[];
   onClose: () => void;
 }) {
+  const { allocateProjectStock } = useLiveStore();
   const [search, setSearch] = useState("");
+  const [allocatingSiteId, setAllocatingSiteId] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const data = item ? stockDistribution(item, allocations, sites) : null;
+  const available = item ? availableToAllocate(item) : 0;
   const matching =
     data?.sites.filter((row) =>
       `${row.site?.name ?? "Unknown or removed site"} ${row.site?.code ?? ""}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
     ) ?? [];
+
+  const allocate = async (siteId: string, siteName: string) => {
+    if (!item || busy) return;
+    const parsed = Number(quantity.trim().replace(",", "."));
+    const problem = allocationProblem(available, parsed);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const result = await attempt(
+      `Allocated ${formatQuantity(parsed)} ${item.unit} ${item.name} to ${siteName}`,
+      () => allocateProjectStock({ projectItemId: item.id, siteId, quantity: parsed }),
+      {
+        targetType: "inventory",
+        changes: describeFields([
+          { label: "item", value: item.name },
+          { label: "quantity", value: `${formatQuantity(parsed)} ${item.unit}` },
+          { label: "site", value: siteName },
+        ]),
+      },
+    );
+    setBusy(false);
+    if (!result) return;
+    toast.success(`Allocated ${formatQuantity(parsed)} ${item.unit} to ${siteName}`);
+    setQuantity("");
+    setAllocatingSiteId(null);
+  };
+
   return (
     <Sheet
       open={Boolean(item)}
       onOpenChange={(open) => {
         if (!open) {
           setSearch("");
+          setAllocatingSiteId(null);
+          setQuantity("");
+          setError(null);
           onClose();
         }
       }}
@@ -68,6 +112,12 @@ export function ProjectStockDistributionSheet({
                 {formatQuantity(data.used)} {item.unit} used across sites. Unallocated stock remains in the project
                 pool.
               </p>
+              {available > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Choose a site below and select <span className="font-medium text-foreground">Allocate here</span> to
+                  move stock from the project pool.
+                </p>
+              )}
               {data.totalsDiffer && (
                 <p
                   className="flex items-start gap-2 rounded-lg bg-warning-soft p-3 text-xs text-warning-foreground"
@@ -139,17 +189,94 @@ export function ProjectStockDistributionSheet({
                           Usage exceeds this site&apos;s allocation by {formatQuantity(-row.remaining)} {item.unit}.
                         </p>
                       )}
+                      {row.inProject &&
+                        available > 0 &&
+                        (allocatingSiteId === row.siteId ? (
+                          <form
+                            className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              void allocate(row.siteId, row.site?.name ?? "site");
+                            }}
+                          >
+                            <label htmlFor={`stock-quantity-${row.siteId}`} className="block text-xs font-semibold">
+                              Allocate more to {row.site?.name ?? "this site"}
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <TextInput
+                                id={`stock-quantity-${row.siteId}`}
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step="any"
+                                autoFocus
+                                aria-invalid={Boolean(error)}
+                                aria-describedby={error ? `stock-error-${row.siteId}` : undefined}
+                                placeholder="Quantity"
+                                value={quantity}
+                                onChange={(event) => {
+                                  setQuantity(event.target.value);
+                                  setError(null);
+                                }}
+                                disabled={busy}
+                                className="min-w-0 flex-1"
+                              />
+                              <span className="shrink-0 text-xs text-muted-foreground">{item.unit}</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              Up to {formatQuantity(available)} {item.unit} available.
+                            </p>
+                            {error && (
+                              <p id={`stock-error-${row.siteId}`} role="alert" className="text-xs text-danger">
+                                {error}
+                              </p>
+                            )}
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => {
+                                  setAllocatingSiteId(null);
+                                  setQuantity("");
+                                  setError(null);
+                                }}
+                                disabled={busy}
+                              >
+                                Cancel
+                              </Button>
+                              <Button type="submit" disabled={busy || !quantity.trim()}>
+                                {busy && <Loader2 className="size-4 animate-spin" />} Allocate
+                              </Button>
+                            </div>
+                          </form>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Allocate ${item.name} to ${row.site?.name ?? "site"}`}
+                            className="cursor-pointer"
+                            disabled={busy}
+                            onClick={() => {
+                              setAllocatingSiteId(row.siteId);
+                              setQuantity("");
+                              setError(null);
+                            }}
+                          >
+                            <Plus className="size-4" /> Allocate here
+                          </Button>
+                        ))}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <EmptyState
                   icon={<Building2 className="size-6" />}
-                  title={search ? "No sites match your search" : "No site allocations yet"}
+                  title={search ? "No sites match your search" : "No sites in this project"}
                   description={
                     search
                       ? "Try a different site name or code."
-                      : "This stock is still in the project pool. Allocate it to a site to see the breakdown here."
+                      : "Add a site to this project before allocating stock."
                   }
                 />
               )}
