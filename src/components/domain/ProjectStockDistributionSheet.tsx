@@ -101,10 +101,12 @@ export function ProjectStockDistributionSheet({
                 ].map((stat) => (
                   <div key={stat.label} className="rounded-xl bg-muted/50 p-3">
                     <p className="text-xs text-muted-foreground">{stat.label}</p>
-                    <p className={`mt-1 text-lg font-bold tabular-nums ${stat.value < 0 ? "text-danger" : ""}`}>
-                      {formatQuantity(stat.value)}
+                    <p className="mt-1 flex flex-wrap items-baseline gap-x-1">
+                      <span className={`text-lg font-bold tabular-nums ${stat.value < 0 ? "text-danger" : ""}`}>
+                        {formatQuantity(stat.value)}
+                      </span>
+                      <span className="break-words text-xs text-muted-foreground">{item.unit}</span>
                     </p>
-                    <p className="break-words text-xs text-muted-foreground">{item.unit}</p>
                   </div>
                 ))}
               </div>
