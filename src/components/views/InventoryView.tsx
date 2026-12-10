@@ -292,7 +292,7 @@ export function InventoryView() {
       if (projectId !== "all" && u.projectId !== projectId) return false;
       if (site !== "all" && u.siteId !== site) return false;
       if (u.at < from) return false;
-      if (quickFilter === "updated" && u.actorRole !== "supervisor") return false;
+      if (quickFilter === "updated" && u.actorRole === "admin") return false;
       if (
         q &&
         ![u.name, u.actorName, u.note ?? "", siteName(u.siteId), projectName(u.projectId)].some(text =>
@@ -441,7 +441,7 @@ export function InventoryView() {
         formatQuantity(availableAtSite(a)),
         a.unit,
         formatDateTime(a.allocatedAt),
-        isSupervisorHighlighted(a) ? `Supervisor updated (${a.supervisorUpdatedBy ?? "Supervisor"})` : "",
+        isSupervisorHighlighted(a) ? `Inventory updated (${a.supervisorUpdatedBy ?? "Team member"})` : "",
       ]);
       logAction("Exported site allocations CSV", { kind: "export", changes: describeFields([{ label: "rows", value: rows.length }]) });
       download(
@@ -582,7 +582,7 @@ export function InventoryView() {
     <>
       <PageHeader
         title="Inventory"
-        description="Project stock pools, site-level allocations, usage entries, and supervisor updates across all jobs."
+        description="Project stock pools, site-level allocations, usage entries, and inventory updates across all jobs."
         actions={
           <>
             <Button
@@ -689,7 +689,7 @@ export function InventoryView() {
           )}
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-warning-foreground">
-            <Sparkles className="size-4 text-warning" /> Supervisor updates
+            <Sparkles className="size-4 text-warning" /> Inventory updates
           </div>
           <div className="mt-1.5 text-2xl font-semibold tracking-tight">{kpis.supervisorUpdates}</div>
           <div className="text-xs text-warning-foreground/80">
@@ -733,7 +733,7 @@ export function InventoryView() {
             onChange={setQuickFilter}
             options={[
               { value: "all", label: "All" },
-              { value: "updated", label: "Supervisor updated", count: kpis.supervisorUpdates },
+              { value: "updated", label: "Inventory updated", count: kpis.supervisorUpdates },
               { value: "alerts", label: "Low / Depleted", count: kpis.alertCount },
             ]}
           />
@@ -869,7 +869,7 @@ export function InventoryView() {
                           <span className="text-base font-semibold tracking-tight">{group.project.name}</span>
                           {group.highlighted && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-foreground">
-                              <Sparkles className="size-3" /> Supervisor updated
+                              <Sparkles className="size-3" /> Inventory updated
                             </span>
                           )}
                         </div>
@@ -1541,7 +1541,7 @@ export function InventoryView() {
                     return (
                       <TableRow
                         key={u.id}
-                        className={cn(u.actorRole === "supervisor" && "bg-warning-soft/25 hover:bg-warning-soft/40")}
+                        className={cn(u.actorRole !== "admin" && "bg-warning-soft/25 hover:bg-warning-soft/40")}
                       >
                         <TableCell className="pl-5 align-top whitespace-nowrap sm:pl-6">
                           <div className="text-sm">{formatDateTime(u.at)}</div>

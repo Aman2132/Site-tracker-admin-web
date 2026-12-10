@@ -56,6 +56,18 @@ behaviour, finish the reply with one line, e.g.:
 
 | Date | Change | Docs updated |
 |---|---|---|
+| 2026-12-10 | Placed stock units beside quantities in the project stock distribution summary cards. | yes |
+| 2026-12-10 | Added inline per-site stock allocation inside the project stock distribution drawer, using the existing audited transaction and live totals. No Firebase contract change. | yes |
+| 2026-12-10 | Made entire crew row headers expand/collapse quick details while preserving name-to-profile links; added pointer cursors and hover/focus feedback to crew rows and assigned-people cards, with reduced-motion support. | yes |
+| 2026-12-10 | Made Assigned people summaries fully clickable; project stock rows now open responsive site-distribution drawers with allocation/use/remaining totals and search. Edit/delete/review remain independent. Added aggregation tests and browser checks; no Firebase changes. | yes |
+| 2026-12-10 | Crew drawer names now open full profiles directly; a separate Quick details control expands brief information and site-scoped inventory access. | yes |
+| 2026-12-10 | Replaced large assigned-people/permission lists with compact summaries and responsive crew drawers; added expandable details, site-scoped inventory checkboxes with saving/rollback, full-profile links and preserved return context. Kept filters/pagination; no Firebase changes. | yes |
+| 2026-12-10 | Added pagination to site/project Assigned people lists: 10/25/50 rows, Previous/Next controls, ranges and automatic resets after filtering or matching membership changes. Filters still search the full live roster; no Firebase changes. | yes |
+| 2026-12-10 | Added searchable Assigned people panels to site/project pages, including all roles/statuses, unique project membership, site assignment badges and a per-site project filter with counts. Reuses live roster; no Firebase changes. | yes |
+| 2026-12-10 | Prioritized current and most recent different assigned sites with Checked in / Last checked in tags on mobile Home/Inventory and dashboard per-person lists; reused full session history and added a per-person mobile cache. | yes |
+| 2026-12-10 | Added assigned-site inventory viewing, delegated edit access, shared camera/inventory usage drafts, optional proof photos, durable idempotent sync and mobile/dashboard proof viewing; added rules tests and historical proof-link backfill. Rules deploy and production backfill pending. | yes |
+| 2026-12-08 | Added custom start/end dates, hours and minutes to crew location history, with Apply range, Nepal-time validation and inclusive end minutes. Map and list share the selected range; existing index suffices. | yes |
+| 2026-12-08 | Added check-in/out GPS history to crew profile maps with Today / Last 7 days filters, markers and accuracy/time details for Google Maps and OpenStreetMap. Requires the Android app's updated event rules and composite index. | yes |
 | 2026-11-26 | Added Cloudflare R2 photo uploads through the dashboard server and support for R2 and legacy Supabase usage, deletion, and cleanup. | yes |
 | 2026-11-05 | Fixed ZIP export progress flood and re-render loop (throttled JSZip progress & toast updates); resolved PhotoThumb nested button hydration error and tuned LCP preloading. | yes |
 | 2026-11-05 | Added photo hover & Lightbox download buttons; wired bulk ZIP export with Project/Site folders & metadata; added flexible time & calendar cleanup in Storage. | yes |

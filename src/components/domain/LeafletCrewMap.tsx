@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 
 import {
   FIT_PADDING_PX,
+  ATTENDANCE_PIN_SIZE,
+  attendancePinElement,
+  attendancePopup,
   MAX_FIT_ZOOM,
   START_CENTER,
   START_ZOOM,
@@ -28,16 +31,18 @@ const PIN_SIZE_PX = 34;
  * Free fallback map (OpenStreetMap tiles, no key), used when there is no
  * Google Maps key or Google rejects it. Pins follow `crew` as it updates.
  */
-export function LeafletCrewMap({ crew, sites, photos, onSelectPhoto, fitKey, focusId, className }: CrewMapProps) {
+export function LeafletCrewMap({ crew, sites, photos, attendancePoints = [], focusAttendanceId, onSelectPhoto, fitKey, focusId, className }: CrewMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef<{
     L: typeof import("leaflet");
     map: LeafletMap;
     markers: Map<string, Marker>;
     photoMarkers: Map<string, Marker>;
+    attendanceMarkers: Map<string, Marker>;
     fitted: string | null;
   } | null>(null);
   const [ready, setReady] = useState(false);
+  const lastAttendanceFocus = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,7 +52,7 @@ export function LeafletCrewMap({ crew, sites, photos, onSelectPhoto, fitKey, foc
       const map = L.map(containerRef.current).setView([START_CENTER.lat, START_CENTER.lng], START_ZOOM);
       L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(map);
       created = map;
-      stateRef.current = { L, map, markers: new Map(), photoMarkers: new Map(), fitted: null };
+      stateRef.current = { L, map, markers: new Map(), photoMarkers: new Map(), attendanceMarkers: new Map(), fitted: null };
       setReady(true);
     });
     return () => {
@@ -86,12 +91,48 @@ export function LeafletCrewMap({ crew, sites, photos, onSelectPhoto, fitKey, foc
       }
     }
 
-    if (state.fitted !== fitKey && located.length) {
-      const bounds = L.latLngBounds(located.map(p => [p.lat, p.lng] as [number, number]));
+    const positions = [...located, ...attendancePoints];
+    if (state.fitted !== fitKey && positions.length) {
+      const bounds = L.latLngBounds(positions.map(p => [p.lat, p.lng] as [number, number]));
       map.fitBounds(bounds, { padding: [FIT_PADDING_PX, FIT_PADDING_PX], maxZoom: MAX_FIT_ZOOM });
       state.fitted = fitKey;
     }
-  }, [ready, crew, sites, fitKey]);
+  }, [ready, crew, sites, fitKey, attendancePoints]);
+
+  useEffect(() => {
+    const state = stateRef.current;
+    if (!state) return;
+    const { L, map, attendanceMarkers } = state;
+    for (const [id, marker] of attendanceMarkers) {
+      if (!attendancePoints.some(point => point.id === id)) {
+        marker.remove();
+        attendanceMarkers.delete(id);
+      }
+    }
+    for (const point of attendancePoints) {
+      const icon = L.divIcon({ className: "", iconSize: [ATTENDANCE_PIN_SIZE, ATTENDANCE_PIN_SIZE],
+        iconAnchor: [point.kind === "checkin" ? ATTENDANCE_PIN_SIZE : 0, ATTENDANCE_PIN_SIZE / 2],
+        html: attendancePinElement(point) });
+      const popup = attendancePopup(point, sites);
+      const existing = attendanceMarkers.get(point.id);
+      if (existing) existing.setLatLng([point.lat, point.lng]).setIcon(icon).setPopupContent(popup);
+      else attendanceMarkers.set(point.id, L.marker([point.lat, point.lng], { icon }).bindPopup(popup).addTo(map));
+    }
+  }, [ready, attendancePoints, sites]);
+
+  useEffect(() => {
+    const state = stateRef.current;
+    if (!focusAttendanceId) {
+      lastAttendanceFocus.current = null;
+      return;
+    }
+    if (lastAttendanceFocus.current === focusAttendanceId) return;
+    const marker = focusAttendanceId ? state?.attendanceMarkers.get(focusAttendanceId) : undefined;
+    if (!state || !marker) return;
+    lastAttendanceFocus.current = focusAttendanceId;
+    state.map.flyTo(marker.getLatLng(), MAX_FIT_ZOOM);
+    marker.openPopup();
+  }, [ready, focusAttendanceId, attendancePoints]);
 
   useEffect(() => {
     const state = stateRef.current;

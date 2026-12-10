@@ -167,7 +167,11 @@ async function writeTombstone(ref: PhotoRef, idToken: string): Promise<void> {
 export async function deletePhotoCompletely(id: string, idToken: string): Promise<void> {
   const recordUrl = firestoreUrl(`photos/${encodeURIComponent(id)}`);
   const record = await fetch(recordUrl, { headers: bearer(idToken), cache: "no-store" });
-  if (record.status === 404) return; // already gone
+  const removeProofLink = async () => {
+    const response = await fetch(firestoreUrl(`inventoryPhotoLinks/${encodeURIComponent(id)}`), { method: "DELETE", headers: bearer(idToken) });
+    if (!response.ok && response.status !== 404) throw new Error("Couldn't remove the inventory photo link. Retry the deletion.");
+  };
+  if (record.status === 404) { await removeProofLink(); return; } // already gone
   if (!record.ok) throw new Error(`Couldn't read the photo record (${record.status}).`);
 
   const { fields, updateTime } = (await record.json()) as { fields?: PhotoFields; updateTime?: string };
@@ -178,6 +182,7 @@ export async function deletePhotoCompletely(id: string, idToken: string): Promis
   await deleteFiles(files);
   // Before the record goes: if this fails the record stays, so a retry finds it again.
   await writeTombstone(ref, idToken);
+  await removeProofLink();
 
   const deleteUrl = updateTime ? `${recordUrl}?${new URLSearchParams({ "currentDocument.updateTime": updateTime })}` : recordUrl;
   const removal = await fetch(deleteUrl, { method: "DELETE", headers: bearer(idToken) });

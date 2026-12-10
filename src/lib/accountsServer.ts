@@ -119,10 +119,11 @@ export async function deleteSiteCompletely(id: string, ctx: DeleteContext): Prom
   }
   const siteInventory = await deleteMatching(db.collection("siteInventory").where("siteId", "==", id));
   const inventoryUsage = await deleteMatching(db.collection("inventoryUsage").where("siteId", "==", id));
+  await deleteMatching(db.collection("inventoryPhotoLinks").where("siteId", "==", id));
 
   const assigned = await db.collection("people").where("siteIds", "array-contains", id).get();
   const batch = db.batch();
-  assigned.docs.forEach(doc => batch.update(doc.ref, { siteIds: FieldValue.arrayRemove(id) }));
+  assigned.docs.forEach(doc => batch.update(doc.ref, { siteIds: FieldValue.arrayRemove(id), inventoryEditSiteIds: FieldValue.arrayRemove(id) }));
   await batch.commit();
 
   const positions = await adminRtdb().ref("positions").orderByChild("siteId").equalTo(id).get();

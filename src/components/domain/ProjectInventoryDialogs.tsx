@@ -76,7 +76,7 @@ export function SupervisorUpdateBadge({
     e.stopPropagation();
     setBusy(true);
     const ok = await attempt(
-      `Marked supervisor update reviewed (${item.name ?? id})`,
+      `Marked inventory update reviewed (${item.name ?? id})`,
       () => markInventoryReviewed(collectionName, id),
       { targetType: "inventory", targetId: id }
     );
@@ -93,7 +93,7 @@ export function SupervisorUpdateBadge({
     >
       <span className="inline-flex items-center gap-1 font-bold">
         <Sparkles className="size-3.5 shrink-0 text-warning" />
-        Updated by {item.supervisorUpdatedBy || "Supervisor"}
+        Updated by {item.supervisorUpdatedBy || "Team member"}
       </span>
       {item.supervisorUpdateSummary && (
         <span className="font-medium opacity-90">· {item.supervisorUpdateSummary}</span>

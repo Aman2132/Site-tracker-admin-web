@@ -261,6 +261,33 @@ Extras: **Command palette** (Ctrl/⌘K: jump to page/person/site or start a crea
 
 A site has a name, code, status, manager, colour and (new) project. **No location** — locations come from phones.
 
+**Crew profile location history:** the location panel offers Today / Last 7 days (Nepal calendar days, including today)
+and Custom. Custom accepts any start/end date with hour and minute, interpreted in Nepal time regardless of browser timezone.
+Apply range updates both map markers and the history list; the active range is displayed separately from draft edits.
+The end minute is inclusive, reversed/invalid ranges are rejected, and there is no seven-day cap on custom ranges.
+Custom queries bound both ends of `occurredAt` using the existing personId/occurredAt index; no Android rebuild or schema change is needed.
+Green IN and orange OUT markers show recorded GPS snapshots; clicking a history entry focuses its marker and popup
+with the action time, site, accuracy, and coordinates. The person's initials still show their last known position,
+and the Directions shortcut remains available. Both Google Maps and the OpenStreetMap fallback support these markers.
+`useAttendanceHistory` subscribes directly to that person's `events`, ordered/filtered by `occurredAt`, rather than
+using the global activity feed's 300-event cap. Missing GPS is shown as Location unavailable; older records are not backfilled.
+The Android app writes these fields, including checkout while paused. Deploy the shared `events` personId/occurredAt
+index and validation rules from the Android repo before using this history in production.
+
+Inventory access (site detail): use Assigned people > View crew > select a person. The expanded row contains the site-specific inventory editing checkbox; the former standalone permission list has been removed. Supervisors/admins have default access; an admin can grant/revoke other people's `inventoryEditSiteIds` through an audited `attempt()` action without changing their role. Removing a site assignment removes its explicit editing grant. The mobile app receives profile changes live. Inventory usage rows show the actual `crew`/`supervisor`/`admin` attribution and clickable proof photos. The provider resolves proof photos older than the recent gallery limit, so usage history does not lose their thumbnails.
+
+Per-person site ordering: Crew profile ? Assigned sites and the Assign sites dialog show the current site first with a green dot / Checked in badge, followed by the most recent different assigned site with Last checked in. After checkout the last site becomes first. Other sites keep their original order. `usePersonSiteVisits` reads complete session history for only the selected person, independently of the dashboard attendance window; history never promotes a removed assignment. The main Sites page remains a shared site list. This uses existing session records and rules, with no new shared fields.
+
+Assigned people on site/project pages: `AssignedPeoplePanel` is now a compact summary with up to three avatars, assigned/checked-in counts and View crew. It opens a right-hand drawer on desktop and a full-screen sheet on mobile. The page no longer renders a large roster or a duplicate permissions list. The site drawer's Manage assignments action closes the crew drawer before opening the existing assignment sheet.
+
+The drawer retains full-roster search, project site filters/counts, unique project membership and 10/25/50-row pagination. Compact rows show name, job title and presence. Clicking a name opens the existing full profile directly. The entire row header (avatar, job title, status, Quick details affordance and empty space) toggles role, team, check-in/site assignments, hours today when supplied, inventory editing access and the additional Full details link. The name remains an independent profile link and never toggles expansion. In project All sites mode, permissions remain unavailable until a site is selected. Supervisors/admins show Editing enabled by default; deactivated accounts show inventory updates disabled. Checkbox changes save immediately through `attempt()`/`setInventoryEditAccess`, optimistically show the requested state, disable while Saving, and fall back to the live value on failure with inline error feedback.
+
+`crewDrawerState.ts` plus `useCrewDrawerView` preserve open/search/site/page/expanded-person state in tab memory per admin and site/project scope. Following Full details and using browser Back restores the drawer context; closing it preserves filters for the next opening. A full browser reload resets this UI state. The sheet supports Escape/focus management through the existing Base UI primitive. Assigned-people cards and crew row headers use explicit pointer cursors, hover tint/shadow/ring feedback and keyboard focus rings. Subtle avatar/press motion is limited to motion-safe preferences; checkbox and detail links are outside the row toggle. `assignedPeople.ts` still handles scope/search/pagination and the live roster/Firebase schema, queries and rules are unchanged.
+
+Validation includes the pure scope/pagination and drawer-cache tests, plus isolated browser fixtures exercising desktop/mobile layouts, site-specific grants, failed-save rollback, supervisor defaults, pagination and profile-return restoration. Browser fixtures use synthetic local data; they do not mutate production permissions.
+
+Whole-card navigation and stock distribution: the complete Assigned people summary (avatars, label, counts and View crew area) is a single keyboard-accessible sheet trigger. On project detail pages, each Project stock row opens `ProjectStockDistributionSheet` from its name, quantity, progress bar or blank area; Edit/Delete/Mark reviewed remain independent controls. The drawer shows total stock, allocated and unallocated quantities, used stock, and one grouped row per project site with allocated/used/remaining quantities and its percentage of the project stock. Summary cards place each unit beside its quantity. Sites with no allocation remain visible; search matches site name/code. Each in-project site has an inline Allocate here form while project stock is available. It validates the amount against the live project pool and saves through the existing audited `allocateProjectStock` transaction; the live breakdown refreshes after saving. Repeated allocation records for the same stock/site are summed, other stock/project records are excluded, and negative remaining balances are preserved. Orphan/out-of-project allocations and differences from saved project roll-up totals are flagged rather than silently hidden. `stockDistribution.ts` contains the pure arithmetic and tests. Both drawers fill mobile screens; existing live inventory subscriptions supply all data, with no Firebase schema/rule/query changes.
+
 ## 8. Server routes (`src/app/api/*`)
 
 Routes use JSON and `Authorization: Bearer <Firebase ID token>`. The admin routes verify the Firebase token and enforce role
@@ -337,14 +364,18 @@ The dashboard and phone share Firebase. Android also calls the dashboard server 
 | Item | Dashboard side | Phone side |
 |---|---|---|
 | `firestore.rules`, `database.rules.json`, `firestore.indexes.json` | **live in the app repo**; deploy with `firebase deploy --only firestore:rules,firestore:indexes,database` | same |
-| `people` fields `siteIds,email,phone,team,invitedAt,active,role,appRole,avatar` | writes the owner-only ones | reads/limited self-edit (`name`,`avatar`) |
+| `people` fields `siteIds,inventoryEditSiteIds,email,phone,team,invitedAt,active,role,appRole,avatar` | writes the owner-only ones | reads/limited self-edit (`name`,`avatar`) |
 | `sessions` `{personId,siteId,start,end?,endReason}` | reads + admin correction | writes at check-in/out/pause/resume |
 | RTDB `positions/{uid}.siteId` | reads, clears on site delete | writes while checked in |
 | `photos` fields (`uri,thumbUrl,width,height,siteId,personId,personName,task,note,inventoryId,mediaType,…`) | reads, finalizes R2 uploads, deletes | sends metadata after uploading files; older releases still write legacy records |
 | `deletedPhotos/{id}` `{personId,takenAt,deletedAt}` | writes tombstone | reads at start/foreground, deletes local copy |
-| `events` `{text,kind,type,personId,siteId,at}` | reads, appends | writes |
+| `events` `{text,kind,type,personId,siteId,at}` plus check-in/out `occurredAt` and optional `location: {lat,lng,accuracy,capturedAt}` | reads, appends; queries per-person location history | writes fresh action time and best-effort GPS snapshots |
 | `inventory` entries | edits/deletes (stamps `editedAt`) | creates; creator may log `usage` |
 | Time zone / low battery 20% / GPS "good" ≤20 m | `LOW_BATTERY`, `GOOD_ACCURACY_M` | `BATTERY.lowLevel`, `GEOTAG_ACCURACY.goodMeters` |
+
+The inventory usage contract also includes `proofPhotoIds` (maximum six new attachments) and stable mobile usage ids. `inventoryPhotoLinks/{photoId}` stores `{siteId, usageId}` as a per-site proof access anchor; both clients write links with the usage transaction. No media URLs are duplicated. The server photo-deletion flow removes proof anchors after file deletion and tombstone creation, before the photo record. Site deletion also clears anchors and explicit edit grants.
+
+Rollout: deploy the Android repo's updated `firestore.rules` before either client. For existing dashboard usage proofs, run from this repo `node --env-file=.env.local --experimental-strip-types scripts/backfillInventoryPhotoLinks.mts` to review counts, then add `--apply` to backfill links. The script verifies each photo still exists at the usage site, preserves existing links, and prints counts only. It does not change photos or consumption quantities. This migration has not been run against production.
 
 Any schema change is a **two-repo change**: update both `DOCUMENTATION.md` files.
 

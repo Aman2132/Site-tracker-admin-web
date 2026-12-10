@@ -1,4 +1,5 @@
 import { HOUR, MINUTE } from "./time.ts";
+import { attendanceLocation } from "./attendanceLocations.ts";
 
 import type {
   ActivityEvent,
@@ -59,6 +60,7 @@ export function deriveCrew(people: PersonDoc[], positions: Record<string, Positi
       status,
       kind: lastFix != null && now - lastFix <= STALE_AFTER_MS ? (position?.kind ?? "still") : "stale",
       siteIds: person.siteIds ?? [],
+      inventoryEditSiteIds: person.inventoryEditSiteIds ?? [],
       currentSiteId: checkedIn && position?.siteId ? position.siteId : undefined,
       battery: position?.battery,
       accuracy: position?.accuracy != null ? Math.round(position.accuracy) : undefined,
@@ -198,5 +200,7 @@ export function toEvent(id: string, data: Record<string, unknown>, now: number):
     siteId: typeof data.siteId === "string" ? data.siteId : undefined,
     text,
     severity: data.kind === "warn" ? "warn" : kind === "checkin" || kind === "site" ? "success" : "info",
+    occurredAt: typeof data.occurredAt === "number" && Number.isFinite(data.occurredAt) ? data.occurredAt : undefined,
+    location: attendanceLocation(data.location),
   };
 }
