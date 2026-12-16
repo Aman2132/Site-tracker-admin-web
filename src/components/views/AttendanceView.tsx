@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { describeFields } from "@/lib/auditLog";
 import { AlarmClock, Building2, CalendarRange, ChevronDown, Download, Timer, TriangleAlert, UserCheck, WifiOff } from "lucide-react";
 import { motion } from "motion/react";
@@ -240,7 +241,7 @@ export function AttendanceView() {
                 <DropdownMenuRadioItem value="all">All sites</DropdownMenuRadioItem>
                 {sites.map(s => (
                   <DropdownMenuRadioItem key={s.id} value={s.id}>
-                    <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} /> {s.name}
+                    <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} /> <EntityName kind="site">{s.name}</EntityName>
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

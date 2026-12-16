@@ -1,16 +1,19 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
+import { ManagerName } from "@/components/domain/ManagerName";
 import { describeChanges } from "@/lib/auditLog";
-import { AlertTriangle, ArrowLeft, Boxes, Building2, CalendarDays, Camera, ChevronDown, Clock, Crosshair, FolderKanban, ImageIcon, Pencil, Plus, Trash2, UserPlus, UserRound, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Boxes, Building2, CalendarDays, Camera, ChevronDown, Clock, Crosshair, FolderKanban, ImageIcon, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { useAdmin, useIsSuperadmin } from "@/components/auth/AuthProvider";
+import { useAdmin } from "@/components/auth/AuthProvider";
 import { BarCompare } from "@/components/charts/BarCompare";
 import { ActivityFeed } from "@/components/domain/ActivityFeed";
+import { InventoryReviewNotice } from "@/components/domain/InventoryReviewNotice";
 import { AssignedPeoplePanel } from "@/components/domain/AssignedPeoplePanel";
 import { AssignCrewSheet } from "@/components/domain/AssignSheet";
 import { DeletableLightbox } from "@/components/domain/DeletableLightbox";
@@ -73,7 +76,6 @@ export function SiteDetailView({ id }: { id: string }) {
   const { openAddCrew } = useDialogs();
   const assign = useTarget();
   const router = useRouter();
-  const isSuperadmin = useIsSuperadmin();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
@@ -183,7 +185,7 @@ export function SiteDetailView({ id }: { id: string }) {
               </motion.span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{site.name}</h1>
+                  <h1 className="text-2xl font-semibold tracking-tight text-entity-site sm:text-3xl">{site.name}</h1>
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Change status" />}>
                       <SiteStatusBadge status={site.status} /> <ChevronDown className="size-3.5 text-muted-foreground" />
@@ -204,19 +206,22 @@ export function SiteDetailView({ id }: { id: string }) {
                 </div>
                 <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5 font-mono text-xs">{site.code}</span>
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+                    {project && <Link href={`/projects/${project.id}`} title={project.name} className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-sm font-semibold text-entity-project hover:underline focus-visible:ring-2 focus-visible:ring-ring"><FolderKanban className="size-4 shrink-0" /><span className="truncate">{project.name}</span></Link>}
                   <DropdownMenu>
-                    <DropdownMenuTrigger render={<button type="button" className="inline-flex items-center gap-1.5 font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Change project" />}>
-                      <FolderKanban className="size-4" /> {project?.name ?? "No project"} <ChevronDown className="size-3.5" />
+                    <DropdownMenuTrigger render={<button type="button" className="inline-flex items-center gap-1.5 font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Change site project" title="Change site project" />}>
+                      {!project && "No project"} <ChevronDown className="size-3.5" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-56">
                       <DropdownMenuRadioGroup value={site.projectId ?? "none"} onValueChange={value => changeProject(value === "none" ? undefined : value)}>
                         <DropdownMenuRadioItem value="none">No project</DropdownMenuRadioItem>
-                        {projects.map(value => <DropdownMenuRadioItem key={value.id} value={value.id}>{value.name}</DropdownMenuRadioItem>)}
+                        {projects.map(value => <DropdownMenuRadioItem key={value.id} value={value.id}><EntityName kind="project">{value.name}</EntityName></DropdownMenuRadioItem>)}
                       </DropdownMenuRadioGroup>
                       {hasProjectStock && <p className="px-2 py-1.5 text-xs text-muted-foreground">Inventory allocations lock this site to its current project.</p>}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  {site.manager && <span className="inline-flex items-center gap-1.5"><UserRound className="size-4" /> {site.manager}</span>}
+                  </span>
+                  {site.manager && <ManagerName name={site.manager} />}
                   <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" /> Since {formatDate(site.startedAt)}</span>
                 </div>
               </div>
@@ -228,16 +233,15 @@ export function SiteDetailView({ id }: { id: string }) {
               <Button size="lg" className="rounded-xl px-4 shadow-glow" onClick={() => openAddCrew(site.id)}>
                 <UserPlus /> Add crew
               </Button>
-              {isSuperadmin && (
-                <Button variant="outline" size="lg" className="rounded-xl bg-card text-danger" onClick={() => setConfirmingDelete(true)}>
-                  <Trash2 /> Delete
-                </Button>
-              )}
+              <Button variant="outline" size="lg" className="rounded-xl bg-card text-danger" onClick={() => setConfirmingDelete(true)}>
+                <Trash2 /> Delete
+              </Button>
             </div>
           </div>
         </StaggerItem>
 
         <StaggerItem>
+          <InventoryReviewNotice siteId={site.id} />
           <AssignedPeoplePanel key={site.id} scopeId={`site:${site.id}`} scopeName={site.name} people={allPeople} sites={[site]} hoursToday={data.todayHoursBy} onManage={() => assign.show(site.id)} />
         </StaggerItem>
 
@@ -297,7 +301,7 @@ export function SiteDetailView({ id }: { id: string }) {
                       key={alloc.id}
                       className={cn(
                         "space-y-2 py-3.5",
-                        highlighted && "-mx-3 rounded-xl bg-warning-soft/35 px-3"
+                        highlighted && "field-updated -mx-3 rounded-xl px-3"
                       )}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -364,7 +368,7 @@ export function SiteDetailView({ id }: { id: string }) {
                       key={entry.id}
                       className={cn(
                         "rounded-xl border border-border p-2.5 text-xs",
-                        isSupervisorHighlighted(entry) && "border-warning/40 bg-warning-soft/35"
+                        isSupervisorHighlighted(entry) && "field-updated border-field-update/40"
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -398,7 +402,7 @@ export function SiteDetailView({ id }: { id: string }) {
                   return (
                     <li
                       key={entry.id}
-                      className={cn("py-3", entry.actorRole !== "admin" && "-mx-2 rounded-lg bg-warning-soft/25 px-2")}
+                      className={cn("py-3", entry.actorRole !== "admin" && "-mx-2 rounded-lg bg-field-update-soft px-2")}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
@@ -569,7 +573,7 @@ export function SiteDetailView({ id }: { id: string }) {
           )}
 
           <p className="text-sm">
-            Please confirm that you want to permanently delete <b>{site.name}</b> and all of its associated records. This action is irreversible and will erase:
+            Please confirm that you want to permanently delete <b><EntityName kind="site">{site.name}</EntityName></b> and all of its associated records. This action is irreversible and will erase:
           </p>
 
           <ul className="list-disc pl-4 text-xs space-y-1 text-muted-foreground">

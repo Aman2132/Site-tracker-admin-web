@@ -38,6 +38,12 @@
   --input: #dfe2ee;
   --ring: #4f7bff;
 
+  --field-update: #7c3aed;
+  --field-update-soft: #f3edff;
+  --entity-site: #0f766e;
+  --entity-site-soft: #e6f6f4;
+  --entity-project: #4338ca;
+  --entity-project-soft: #eef2ff;
   --success: #0f9d58;
   --success-soft: #e5f7ed;
   --warning: #e2670f;
@@ -93,6 +99,12 @@
   --input: #272c44;
   --ring: #4f7bff;
 
+  --field-update: #c4a1ff;
+  --field-update-soft: #241d3a;
+  --entity-site: #2dd4bf;
+  --entity-site-soft: rgb(45 212 191 / 0.14);
+  --entity-project: #818cf8;
+  --entity-project-soft: rgb(129 140 248 / 0.16);
   --success: #2fc27a;
   --success-soft: rgb(47 194 122 / 0.14);
   --warning: #ff9d4d;
@@ -150,6 +162,12 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-field-update: var(--field-update);
+  --color-field-update-soft: var(--field-update-soft);
+  --color-entity-site: var(--entity-site);
+  --color-entity-site-soft: var(--entity-site-soft);
+  --color-entity-project: var(--entity-project);
+  --color-entity-project-soft: var(--entity-project-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -270,4 +288,13 @@
   .shimmer::after {
     animation: none;
   }
+}
+
+/* Mobile inventory edits have their own visual identity, separate from stock alerts. */
+.field-updated {
+  background-color: var(--field-update-soft);
+  box-shadow: inset 3px 0 0 var(--field-update);
+}
+.field-updated:hover {
+  background-color: color-mix(in srgb, var(--field-update-soft) 90%, var(--field-update));
 }

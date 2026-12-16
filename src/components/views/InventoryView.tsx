@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import {
   AlertTriangle,
   Boxes,
@@ -684,16 +685,16 @@ export function InventoryView() {
           onClick={() => setQuickFilter(prev => (prev === "updated" ? "all" : "updated"))}
           className={cn(
             "surface rounded-2xl p-4 text-left transition-shadow hover:shadow-lift",
-            kpis.supervisorUpdates > 0 && "border-warning/40 bg-warning-soft/40",
-            quickFilter === "updated" && "ring-2 ring-warning"
+            kpis.supervisorUpdates > 0 && "field-updated border-field-update/40",
+            quickFilter === "updated" && "ring-2 ring-field-update"
           )}
         >
-          <div className="flex items-center gap-2 text-xs font-semibold text-warning-foreground">
-            <Sparkles className="size-4 text-warning" /> Inventory updates
+          <div className="flex items-center gap-2 text-xs font-semibold text-field-update">
+            <Sparkles className="size-4 text-field-update" /> On-site updates
           </div>
           <div className="mt-1.5 text-2xl font-semibold tracking-tight">{kpis.supervisorUpdates}</div>
-          <div className="text-xs text-warning-foreground/80">
-            {kpis.supervisorUpdates > 0 ? "awaiting admin review" : "all caught up"}
+          <div className="text-xs text-field-update/80">
+            {kpis.supervisorUpdates > 0 ? "highlighted in violet" : "no highlighted updates"}
           </div>
         </button>
 
@@ -796,7 +797,7 @@ export function InventoryView() {
                   <DropdownMenuRadioItem value="all">All sites</DropdownMenuRadioItem>
                   {sitesInScope.map(s => (
                     <DropdownMenuRadioItem key={s.id} value={s.id}>
-                      <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} /> {s.name}
+                      <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} /> <EntityName kind="site">{s.name}</EntityName>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -835,7 +836,7 @@ export function InventoryView() {
                   key={group.project.id}
                   className={cn(
                     "surface overflow-hidden rounded-2xl transition-shadow",
-                    group.highlighted && "border-warning/50"
+                    group.highlighted && "border-field-update/50"
                   )}
                 >
                   {/* Clickable project header row */}
@@ -851,7 +852,7 @@ export function InventoryView() {
                     }}
                     className={cn(
                       "flex cursor-pointer flex-wrap items-center justify-between gap-3 p-4 transition-colors hover:bg-muted/35 sm:px-5",
-                      group.highlighted && "bg-warning-soft/20"
+                      group.highlighted && "bg-field-update-soft"
                     )}
                   >
                     <div className="flex min-w-0 items-center gap-3">
@@ -866,9 +867,9 @@ export function InventoryView() {
                       />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-base font-semibold tracking-tight">{group.project.name}</span>
+                          <span className="text-base font-semibold tracking-tight"><EntityName kind="project">{group.project.name}</EntityName></span>
                           {group.highlighted && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-foreground">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-field-update/40 bg-field-update-soft px-2 py-0.5 text-[11px] font-semibold text-field-update">
                               <Sparkles className="size-3" /> Inventory updated
                             </span>
                           )}
@@ -928,7 +929,7 @@ export function InventoryView() {
                                 key={sg.siteId}
                                 className={cn(
                                   "rounded-xl border border-border bg-card p-3.5 sm:p-4",
-                                  sg.highlighted && "border-warning/50"
+                                  sg.highlighted && "border-field-update/50"
                                 )}
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -942,7 +943,7 @@ export function InventoryView() {
                                         href={`/sites/${sg.siteId}`}
                                         className="font-semibold hover:text-primary"
                                       >
-                                        {siteName(sg.siteId)}
+                                        <EntityName kind="site">{siteName(sg.siteId)}</EntityName>
                                       </Link>
                                       <span className="ml-2 text-xs text-muted-foreground">
                                         {plural(sg.allocations.length, "item")}
@@ -993,7 +994,7 @@ export function InventoryView() {
                                         key={alloc.id}
                                         className={cn(
                                           "space-y-2 py-3 last:pb-0",
-                                          highlighted && "-mx-2 rounded-lg bg-warning-soft/35 px-2"
+                                          highlighted && "field-updated -mx-2 rounded-lg px-2"
                                         )}
                                       >
                                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1146,7 +1147,7 @@ export function InventoryView() {
                           <div className="mt-3 space-y-2 border-t border-border pt-3">
                             {group.unallocatedItems.length === 0 ? (
                               <p className="text-xs text-muted-foreground">
-                                No remaining unallocated items in {group.project.name}.
+                                No remaining unallocated items in <EntityName kind="project">{group.project.name}</EntityName>.
                               </p>
                             ) : (
                               group.unallocatedItems.map(item => {
@@ -1157,7 +1158,7 @@ export function InventoryView() {
                                     key={item.id}
                                     className={cn(
                                       "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3",
-                                      highlighted && "border-warning/40 bg-warning-soft/30"
+                                      highlighted && "field-updated border-field-update/40"
                                     )}
                                   >
                                     <div className="min-w-0 flex-1 space-y-1.5">
@@ -1308,14 +1309,14 @@ export function InventoryView() {
                       style={{ backgroundColor: sg.site?.color ?? "#64748b" }}
                     />
                     <Link href={`/sites/${sg.siteId}`} className="hover:text-primary">
-                      {siteName(sg.siteId)}
+                      <EntityName kind="site">{siteName(sg.siteId)}</EntityName>
                     </Link>
                     {sg.projectId && (
                       <Link
                         href={`/projects/${sg.projectId}`}
-                        className="rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-primary hover:underline"
+                        className="rounded-md bg-entity-project-soft px-2 py-0.5 text-xs font-semibold text-entity-project hover:underline"
                       >
-                        {projectName(sg.projectId)}
+                        <EntityName kind="project">{projectName(sg.projectId)}</EntityName>
                       </Link>
                     )}
                   </span>
@@ -1390,7 +1391,7 @@ export function InventoryView() {
               >
                 {sg.allocations.length === 0 ? (
                   <p className="px-5 py-4 text-sm text-muted-foreground sm:px-6">
-                    No project stock allocated to {siteName(sg.siteId)} yet.
+                    No project stock allocated to <EntityName kind="site">{siteName(sg.siteId)}</EntityName> yet.
                   </p>
                 ) : (
                   <div className="overflow-x-auto scrollbar-thin">
@@ -1412,7 +1413,7 @@ export function InventoryView() {
                           return (
                             <TableRow
                               key={alloc.id}
-                              className={cn(highlighted && "bg-warning-soft/35 hover:bg-warning-soft/50")}
+                              className={cn(highlighted && "field-updated")}
                             >
                               <TableCell className="min-w-56 pl-5 align-top whitespace-normal sm:pl-6">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -1541,7 +1542,7 @@ export function InventoryView() {
                     return (
                       <TableRow
                         key={u.id}
-                        className={cn(u.actorRole !== "admin" && "bg-warning-soft/25 hover:bg-warning-soft/40")}
+                        className={cn(u.actorRole !== "admin" && "bg-field-update-soft hover:bg-field-update/15")}
                       >
                         <TableCell className="pl-5 align-top whitespace-nowrap sm:pl-6">
                           <div className="text-sm">{formatDateTime(u.at)}</div>
@@ -1551,10 +1552,10 @@ export function InventoryView() {
                             href={`/projects/${u.projectId}`}
                             className="block text-xs font-semibold text-primary hover:underline"
                           >
-                            {projectName(u.projectId)}
+                            <EntityName kind="project">{projectName(u.projectId)}</EntityName>
                           </Link>
                           <Link href={`/sites/${u.siteId}`} className="text-sm font-semibold hover:text-primary">
-                            {siteName(u.siteId)}
+                            <EntityName kind="site">{siteName(u.siteId)}</EntityName>
                           </Link>
                         </TableCell>
                         <TableCell className="min-w-52 align-top whitespace-normal">
@@ -1663,10 +1664,10 @@ export function InventoryView() {
                       const highlighted = isSupervisorHighlighted(e);
                       return (
                         <Fragment key={e.id}>
-                          <TableRow className={cn(open && "border-b-0", highlighted && "bg-warning-soft/35 hover:bg-warning-soft/50")}>
+                          <TableRow className={cn(open && "border-b-0", highlighted && "field-updated")}>
                             <TableCell className="pl-5 align-top whitespace-nowrap sm:pl-6">
                               <div className="text-sm">{formatDateTime(e.receivedAt)}</div>
-                              <div className="text-xs text-muted-foreground">{siteName(e.siteId)}</div>
+                              <div className="text-xs text-muted-foreground"><EntityName kind="site">{siteName(e.siteId)}</EntityName></div>
                             </TableCell>
                             <TableCell className="min-w-56 align-top whitespace-normal">
                               <div className="font-semibold">{e.name}</div>

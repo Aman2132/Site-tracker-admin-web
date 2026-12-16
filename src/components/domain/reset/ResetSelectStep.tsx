@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import {
   Activity,
   Building2,
@@ -205,7 +206,7 @@ export function ResetSelectStep({
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
                       <Building2 className="size-4" />
                     </span>
-                    <div className="min-w-0 flex-1 truncate text-sm font-semibold">{site.name || "Unnamed site"}</div>
+                    <div className="min-w-0 flex-1 truncate text-sm font-semibold"><EntityName kind="site">{site.name || "Unnamed site"}</EntityName></div>
                     <span className="font-mono text-xs text-muted-foreground">{site.code}</span>
                   </li>
                 ))}

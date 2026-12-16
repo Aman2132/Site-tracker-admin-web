@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { describeFields } from "@/lib/auditLog";
 import { Building2, Check, Loader2, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -105,7 +106,7 @@ export function CreateSiteDialog({
               </ChoiceChip>
               {projects.map(project => (
                 <ChoiceChip key={project.id} selected={form.projectId === project.id} onClick={() => set("projectId", project.id)}>
-                  {project.name}
+                  <EntityName kind="project">{project.name}</EntityName>
                 </ChoiceChip>
               ))}
               {onCreateProject && (

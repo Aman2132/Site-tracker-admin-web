@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { Building2, ChevronDown, ChevronLeft, ChevronRight, Search, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
@@ -129,7 +130,7 @@ export function AssignedPeoplePanel({
 
       <SheetContent style={{ width: "100vw", maxWidth: "40rem", gap: 0 }}>
         <SheetHeader className="shrink-0 border-b border-border px-5 py-4 pr-14">
-          <SheetTitle>Crew at {scopeName}</SheetTitle>
+          <SheetTitle>Crew at <EntityName kind={project ? "project" : "site"}>{scopeName}</EntityName></SheetTitle>
           <SheetDescription>
             {plural(rows.length, "person", "people")} assigned
             {project ? ` across ${plural(sites.length, "site")}` : " to this site"}. Click a name for the full profile.
@@ -188,7 +189,7 @@ export function AssignedPeoplePanel({
                       .sort((a, b) => a.name.localeCompare(b.name))
                       .map((site) => (
                         <DropdownMenuRadioItem key={site.id} value={site.id}>
-                          <span className="min-w-0 truncate">{site.name}</span>
+                          <span className="min-w-0 truncate"><EntityName kind="site">{site.name}</EntityName></span>
                           <span className="ml-auto text-xs text-muted-foreground">{counts.get(site.id)}</span>
                         </DropdownMenuRadioItem>
                       ))}
@@ -210,7 +211,7 @@ export function AssignedPeoplePanel({
               {visible.length
                 ? `Showing ${pagination.start}-${pagination.end} of ${visible.length} people`
                 : "No matching people"}
-              {selectedSite ? ` at ${selectedSite.name}` : ""}
+              {selectedSite ? <> at <EntityName kind="site">{selectedSite.name}</EntityName></> : ""}
             </span>
             {(search || effectiveFilter) && (
               <Button variant="ghost" size="sm" onClick={clearFilters}>

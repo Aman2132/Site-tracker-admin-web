@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { useState } from "react";
 import { Navigation } from "lucide-react";
 
@@ -93,7 +94,7 @@ export function CrewLocationHistory({ person, sites, now }: { person: CrewMember
                     {formatDateTime(record.occurredAt ?? record.at)}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {sites.find((site) => site.id === record.siteId)?.name ?? "Unknown site"} ·{" "}
+                    <EntityName kind="site">{sites.find((site) => site.id === record.siteId)?.name ?? "Unknown site"}</EntityName> ·{" "}
                     {point ? `GPS ±${Math.round(point.accuracy)} m` : "Location unavailable"}
                   </div>
                 </button>

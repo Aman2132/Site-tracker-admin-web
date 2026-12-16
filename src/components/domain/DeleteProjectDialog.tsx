@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -64,7 +65,7 @@ export function DeleteProjectDialog({
             </span>
             <div className="min-w-0 flex-1">
               <DialogTitle className="text-lg font-semibold tracking-tight">
-                Delete {project.name}?
+                Delete <EntityName kind="project">{project.name}</EntityName>?
               </DialogTitle>
               <DialogDescription className="mt-1 text-sm text-muted-foreground">
                 This will permanently delete the project. Choose how to handle its attached sites.
@@ -148,7 +149,7 @@ export function DeleteProjectDialog({
                     <b>{items.length} project stock items & {allocations.length} allocations</b>
                   </li>
                   <li>
-                    <b>Sites:</b> {projectSites.map(s => s.name).join(", ")}
+                    <b>Sites:</b> {projectSites.map((s, index) => <span key={s.id}>{index > 0 && ", "}<EntityName kind="site">{s.name}</EntityName></span>)}
                   </li>
                 </ul>
               </div>
@@ -161,7 +162,7 @@ export function DeleteProjectDialog({
                   <li>
                     {projectSites.length > 0 ? (
                       <>
-                        <b>{projectSites.length} site{projectSites.length === 1 ? "" : "s"}</b> ({projectSites.map(s => s.name).join(", ")}) will be <b>kept safe</b> and unassigned from this project.
+                        <b>{projectSites.length} site{projectSites.length === 1 ? "" : "s"}</b> ({projectSites.map((s, index) => <span key={s.id}>{index > 0 && ", "}<EntityName kind="site">{s.name}</EntityName></span>)}) will be <b>kept safe</b> and unassigned from this project.
                       </>
                     ) : (
                       "No sites are attached to this project."
@@ -181,7 +182,7 @@ export function DeleteProjectDialog({
           {/* Confirmation input */}
           <div className="space-y-1.5">
             <label htmlFor="delete-project-confirm" className="text-xs font-medium">
-              Type <b>{project.name}</b> to confirm deletion
+              Type <b><EntityName kind="project">{project.name}</EntityName></b> to confirm deletion
             </label>
             <Input
               id="delete-project-confirm"

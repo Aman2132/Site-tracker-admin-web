@@ -1,10 +1,13 @@
 "use client";
 
-import { Building2, Clock, ImageIcon, LayoutGrid, List, Plus, Search, UserRound, Users } from "lucide-react";
+import { EntityName } from "@/components/domain/EntityName";
+import { Building2, Clock, ImageIcon, LayoutGrid, List, Plus, Search, Users } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { InventoryReviewNotice } from "@/components/domain/InventoryReviewNotice";
+import { ManagerName } from "@/components/domain/ManagerName";
 import { TextInput } from "@/components/domain/FormBits";
 import { PageHeader } from "@/components/domain/PageHeader";
 import { EmptyState } from "@/components/domain/Panel";
@@ -55,9 +58,9 @@ function SiteCard({ summary, index }: { summary: Summary; index: number }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.45, ease: EASE_OUT, delay: Math.min(index, 8) * 0.05 }}
-      whileHover={{ y: -2 }}
+      whileHover={{ y: -3 }}
     >
-      <Link href={`/sites/${site.id}`} className="surface group block overflow-hidden rounded-xl transition-shadow hover:shadow-lift">
+      <Link href={`/sites/${site.id}`} className="surface group block overflow-hidden rounded-xl transition-all duration-200 hover:border-entity-site/45 hover:bg-entity-site-soft/35 hover:shadow-lift">
         {/* Strip in the status colour, so it reads the same as the badge below it. */}
         <div className={cn("h-1 w-full", siteStatusBar(site.status))} />
         <div className="p-5">
@@ -74,7 +77,8 @@ function SiteCard({ summary, index }: { summary: Summary; index: number }) {
           </div>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="truncate text-lg font-semibold tracking-tight transition-colors group-hover:text-primary">{site.name}</h3>
+              <h3 className="truncate text-lg font-semibold tracking-tight group-hover:underline"><EntityName kind="site">{site.name}</EntityName></h3>
+              <InventoryReviewNotice siteId={site.id} compact />
               <div className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">
                 <span className="font-mono text-xs">{site.code}</span>
               </div>
@@ -82,7 +86,7 @@ function SiteCard({ summary, index }: { summary: Summary; index: number }) {
             <AvatarStack people={assigned} max={3} size="sm" />
           </div>
 
-          <div className="mt-4 grid grid-cols-3 divide-x divide-border rounded-2xl bg-muted/60 py-2.5 text-center">
+          <div className="mt-4 grid grid-cols-3 divide-x divide-border rounded-2xl bg-muted/60 py-2.5 text-center transition-colors duration-200 group-hover:bg-entity-site-soft/60">
             <div>
               <div className="flex items-center justify-center gap-1 text-sm font-semibold">
                 <Users className="size-3.5 text-muted-foreground" /> {assigned.length}
@@ -102,9 +106,7 @@ function SiteCard({ summary, index }: { summary: Summary; index: number }) {
               <div className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Photos/wk</div>
             </div>
           </div>
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <UserRound className="size-3.5" /> {site.manager ? `Managed by ${site.manager}` : "No manager set"}
-          </div>
+          <ManagerName name={site.manager} emptyLabel="No manager set" insideLink className="mt-3 text-xs" />
         </div>
       </Link>
     </motion.div>
@@ -128,8 +130,9 @@ function SiteRow({ summary, index }: { summary: Summary; index: number }) {
             <Building2 className="size-4" />
           </span>
           <div className="min-w-0">
-            <div className="truncate font-bold group-hover:text-primary">{site.name}</div>
+            <div className="truncate font-bold text-entity-site group-hover:underline">{site.name}</div>
             <div className="text-xs text-muted-foreground">{site.code}</div>
+            <InventoryReviewNotice siteId={site.id} compact />
           </div>
         </Link>
       </td>
@@ -137,7 +140,7 @@ function SiteRow({ summary, index }: { summary: Summary; index: number }) {
       <td className="px-3 py-3.5 font-semibold">{here.length} / {assigned.length}</td>
       <td className="px-3 py-3.5 font-semibold tabular-nums">{formatHours(hoursToday)}</td>
       <td className="px-3 py-3.5 font-semibold">{photosWeek}</td>
-      <td className="px-3 py-3.5 text-muted-foreground">{site.manager || "—"}</td>
+      <td className="px-3 py-3.5"><ManagerName name={site.manager} prefix="" emptyLabel="—" className="text-xs" /></td>
     </motion.tr>
   );
 }

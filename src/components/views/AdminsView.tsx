@@ -61,14 +61,14 @@ function Admins() {
     setBusy(false);
     if (!done) return;
     toast.success(`${pending.name} is now ${roleLabel(nextRole)}`, {
-      description: "Takes effect next time they open the app or dashboard.",
+      description: "Mobile role updates arrive live. Dashboard access is checked on sign-in.",
     });
     setPending(null);
   };
 
   return (
     <>
-      <PageHeader title="Roles & Access" description="Manage who has Admin, Supervisor (inventory), or Worker access. Only you can grant Admin." />
+      <PageHeader title="Roles & Access" description="Manage who has Admin, Supervisor, or Worker access. Only you can grant Admin." />
 
       <div className="surface overflow-hidden rounded-2xl">
         <div className="overflow-x-auto scrollbar-thin">
@@ -131,7 +131,7 @@ function Admins() {
                 <HardHat className="size-4 text-warning" />
                 <div>
                   <div className="font-bold">Worker</div>
-                  <div className="text-xs text-muted-foreground">Check-in, location, geotagged photos. No inventory tab.</div>
+                  <div className="text-xs text-muted-foreground">Check-in, location, geotagged photos. View assigned inventory; editing can be granted per site.</div>
                 </div>
               </div>
             </SelectCard>

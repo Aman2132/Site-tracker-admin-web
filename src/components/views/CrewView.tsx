@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import {
   ArrowDownUp,
   Building2,
@@ -232,7 +233,7 @@ export function CrewView() {
                   {sites.map(s => (
                     <DropdownMenuRadioItem key={s.id} value={s.id}>
                       <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} />
-                      {s.name}
+                      <EntityName kind="site">{s.name}</EntityName>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -302,7 +303,7 @@ export function CrewView() {
                       {s ? (
                         <span className="inline-flex min-w-0 items-center gap-1">
                           <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-                          <span className="truncate">{s.name}</span>
+                          <span className="truncate"><EntityName kind="site">{s.name}</EntityName></span>
                         </span>
                       ) : (
                         <span>Unassigned</span>
@@ -382,7 +383,7 @@ export function CrewView() {
                             return (
                               <span key={id} className="inline-flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold">
                                 <span className="size-1.5 rounded-full" style={{ backgroundColor: s.color }} />
-                                {s.code}
+                                <EntityName kind="site">{s.code}</EntityName>
                               </span>
                             );
                           })}

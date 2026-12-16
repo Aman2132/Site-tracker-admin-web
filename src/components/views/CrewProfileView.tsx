@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import {
   ArrowLeft,
   Building2,
@@ -29,6 +30,7 @@ import { useAdmin, useIsSuperadmin } from "@/components/auth/AuthProvider";
 import { BarCompare } from "@/components/charts/BarCompare";
 import { ActivityFeed } from "@/components/domain/ActivityFeed";
 import { AssignSitesSheet } from "@/components/domain/AssignSheet";
+import { CrewRoleControl } from "@/components/domain/CrewRoleControl";
 import { EditCrewDialog } from "@/components/domain/EditCrewDialog";
 import { BatteryMeter } from "@/components/domain/BatteryMeter";
 import { CrewLocationHistory } from "@/components/domain/CrewLocationHistory";
@@ -148,7 +150,7 @@ export function CrewProfileView({ id }: { id: string }) {
                   {[person.jobTitle, person.team].filter(Boolean).join(" · ")}
                   {currentSite && (
                     <>
-                      {" "}· on site at <span className="font-semibold text-foreground">{currentSite.name}</span>
+                      {" "}· on site at <span className="font-semibold text-foreground"><EntityName kind="site">{currentSite.name}</EntityName></span>
                     </>
                   )}
                 </div>
@@ -175,6 +177,7 @@ export function CrewProfileView({ id }: { id: string }) {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
+                <CrewRoleControl person={person} />
                 <Button variant="outline" size="lg" className="rounded-xl bg-card" onClick={() => {
                   const days30 = lastNDays(30);
                   const res = downloadCrewTimesheetCsv({ person, sessions, sites, days: days30 });
@@ -375,7 +378,7 @@ export function CrewProfileView({ id }: { id: string }) {
                             <span className="ml-2 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-bold text-warning uppercase">Overlaps</span>
                           )}
                         </td>
-                        <td className="py-2 pr-3">{sites.find(site => site.id === s.siteId)?.name ?? "—"}</td>
+                        <td className="py-2 pr-3"><EntityName kind="site">{sites.find(site => site.id === s.siteId)?.name ?? "—"}</EntityName></td>
                         <td className="py-2 pr-3 tabular-nums">{formatTime(s.start)}</td>
                         <td className="py-2 pr-3 tabular-nums">
                           {s.end == null ? (

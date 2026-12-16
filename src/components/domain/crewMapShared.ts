@@ -53,15 +53,33 @@ export function attendancePinElement(point: AttendanceMapPoint): HTMLElement {
   return element;
 }
 
+/** DOM equivalent of the shared site label for map-provider popups. Lucide Building2 geometry (ISC). */
+function siteLabelElement(name: string): HTMLElement {
+  const label = document.createElement("span");
+  label.dataset.entityKind = "site";
+  Object.assign(label.style, { display: "inline-flex", alignItems: "center", gap: "6px" });
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: "14", height: "14", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg.setAttribute(key, value);
+  svg.style.flexShrink = "0";
+  for (const d of ["M10 12h4", "M10 8h4", "M14 21v-3a2 2 0 0 0-4 0v3", "M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2", "M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"]) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d); svg.appendChild(path);
+  }
+  const text = document.createElement("span"); text.textContent = name;
+  label.append(svg, text);
+  return label;
+}
+
 export function attendancePopup(point: AttendanceMapPoint, sites: Site[]): HTMLElement {
   const root = document.createElement("div");
   Object.assign(root.style, { color: POPUP_TEXT, fontSize: "13px", lineHeight: "1.5" });
   const lines = [point.kind === "checkin" ? "Checked in" : "Checked out", formatDateTime(point.at),
     sites.find(site => site.id === point.siteId)?.name ?? "Unknown site",
     `GPS ±${Math.round(point.accuracy)} m`, `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}`];
-  for (const text of lines) {
+  for (const [index, text] of lines.entries()) {
     const line = document.createElement("div");
-    line.textContent = text;
+    if (index === 2) line.appendChild(siteLabelElement(text));
+    else line.textContent = text;
     root.appendChild(line);
   }
   return root;
@@ -129,7 +147,7 @@ export function popupFor(person: CrewMember, siteNames: string[]): HTMLElement {
   line(`${person.jobTitle} · ${person.status}`);
   if (person.email) line(person.email);
   if (person.phone) line(person.phone);
-  if (siteNames.length) line(siteNames.join(", "));
+  for (const name of siteNames) { const row = document.createElement("div"); row.appendChild(siteLabelElement(name)); root.appendChild(row); }
   line(`Updated ${timeAgo(person.lastSeenAt)}`);
   if (person.accuracy != null) line(`GPS ±${Math.round(person.accuracy)} m`);
   const directionsUrl = crewDirectionsUrl(person);

@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { Clock, Loader2 } from "lucide-react";
 import { useState } from "react";
 
@@ -101,7 +102,7 @@ function SessionForm({
         <div className="flex flex-wrap gap-2">
           {sites.map(s => (
             <ChoiceChip key={s.id} selected={siteId === s.id} onClick={() => setSiteId(s.id)}>
-              {s.name}
+              <EntityName kind="site">{s.name}</EntityName>
             </ChoiceChip>
           ))}
         </div>

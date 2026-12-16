@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { describeFields } from "@/lib/auditLog";
 import { ArrowLeft, ArrowRight, Building2, FolderKanban, Loader2, Plus, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -275,7 +276,7 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
                             className="p-3"
                           >
                             <div className="pr-8">
-                              <div className="truncate text-sm font-bold">{site.name}</div>
+                              <div className="truncate text-sm font-bold"><EntityName kind="site">{site.name}</EntityName></div>
                               <div className="truncate text-xs text-muted-foreground">{site.code}</div>
                             </div>
                           </SelectCard>
@@ -290,8 +291,8 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
                       <ul className="space-y-1.5 opacity-60">
                         {taken.map(site => (
                           <li key={site.id} className="flex items-center gap-2 rounded-xl border border-dashed border-border p-2.5 text-sm">
-                            <span className="min-w-0 flex-1 truncate">{site.name}</span>
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">{projectName(site.projectId)}</span>
+                            <span className="min-w-0 flex-1 truncate"><EntityName kind="site">{site.name}</EntityName></span>
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold"><EntityName kind="project">{projectName(site.projectId)}</EntityName></span>
                           </li>
                         ))}
                       </ul>
@@ -318,7 +319,7 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
                     <dd className="flex flex-wrap gap-1.5">
                       {newSites.length === 0 && <span className="text-muted-foreground">None</span>}
                       {newSites.map((s, i) => (
-                        <span key={i} className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">{s.name}</span>
+                        <span key={i} className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground"><EntityName kind="site">{s.name}</EntityName></span>
                       ))}
                     </dd>
                     <dt className="text-muted-foreground">Attached sites</dt>
@@ -326,7 +327,7 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
                       {attachIds.length === 0 && <span className="text-muted-foreground">None</span>}
                       {attachIds.map(id => (
                         <span key={id} className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">
-                          {sites.find(s => s.id === id)?.name}
+                          <EntityName kind="site">{sites.find(s => s.id === id)?.name}</EntityName>
                         </span>
                       ))}
                     </dd>

@@ -1,5 +1,7 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
+
 import { ChevronLeft, ChevronRight, Info, Loader2, ScrollText, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -302,6 +304,7 @@ function AuditLog() {
                 {shown.map(e => {
                   const t = e.entry ? target(e.entry) : e.path ? pageTarget(e.path) : { name: "" };
                   const badge = KIND_BADGE[e.kind];
+                  const entityKind = t.href?.startsWith("/sites/") || e.entry?.targetType === "site" ? "site" : t.href?.startsWith("/projects/") || e.entry?.targetType === "project" ? "project" : null;
                   return (
                     <tr key={e.id} className="border-b border-border/70 align-top last:border-0">
                       <td className="px-5 py-3 whitespace-nowrap tabular-nums text-muted-foreground">{formatDateTime(e.at)}</td>
@@ -313,10 +316,10 @@ function AuditLog() {
                       <td className="px-3 py-3">
                         {t.href ? (
                           <Link href={t.href} className="font-medium text-primary hover:underline">
-                            {t.name}
+                            {entityKind ? <EntityName kind={entityKind}>{t.name}</EntityName> : t.name}
                           </Link>
                         ) : (
-                          <span className="text-muted-foreground">{t.name}</span>
+                          <span className="text-muted-foreground">{entityKind ? <EntityName kind={entityKind}>{t.name}</EntityName> : t.name}</span>
                         )}
                       </td>
                       <td className="max-w-96 space-y-1 px-5 py-3 break-words text-muted-foreground">

@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import {
   BatteryLow,
   Building2,
@@ -71,7 +72,7 @@ export function ActivityFeed({
                 {showSite && site && (
                   <>
                     <span className="size-1 rounded-full bg-faint" />
-                    <span className="truncate">{site.name}</span>
+                    <span className="truncate"><EntityName kind="site">{site.name}</EntityName></span>
                   </>
                 )}
               </div>

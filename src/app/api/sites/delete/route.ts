@@ -1,5 +1,5 @@
 import { deleteSiteCompletely } from "@/lib/accountsServer";
-import { HttpError, requireSuperadmin } from "@/lib/serverAuth";
+import { HttpError, requireOwner } from "@/lib/serverAuth";
 
 /**
  * 🚨 Deletes a site for good, with everything filed under it: its photos (files,
@@ -7,7 +7,7 @@ import { HttpError, requireSuperadmin } from "@/lib/serverAuth";
  * the app repo), inventory entries, check-in sessions and activity events. The
  * site is also removed from every person's assignments.
  *
- * Superadmin only, checked before anything is touched. Safe to run again after a failure.
+ * Admin or superadmin, checked before anything is touched. Safe to run again after a failure.
  */
 const VALID_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   try {
     const idToken = (request.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
     if (!idToken) throw new HttpError(401, "Sign in again.");
-    await requireSuperadmin(idToken, "Only the superadmin can delete sites.");
+    await requireOwner(idToken, "Only admins can delete sites.");
 
     const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
     if (typeof body?.id !== "string" || !VALID_ID.test(body.id)) throw new HttpError(400, "Send the id of the site to delete.");

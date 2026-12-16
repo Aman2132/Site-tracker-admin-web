@@ -56,6 +56,9 @@ behaviour, finish the reply with one line, e.g.:
 
 | Date | Change | Docs updated |
 |---|---|---|
+| 2026-12-15 | Standardized Building2 site and FolderKanban project name icons across dashboard labels, selectors, inventory groups, history and map popups, preserving links/colors and accessible names. | yes |
+| 2026-12-14 | Replaced inventory Needs review labels with violet field-update highlighting and neutral On-site updates indicators; retained editor attribution and Mark reviewed, with matching Excel colors. | yes |
+| 2026-12-14 | Enabled admin site deletion, linked site project names, added mobile-inventory review notices, confirmed crew role controls and route-scoped Excel exports on data screens. Existing Firebase contract/rules reused. | yes |
 | 2026-12-10 | Collapsed crew site access into a compact summary and management drawer; replaced all inventory access checkboxes with shield state buttons and grant/revoke confirmation dialogs. | yes |
 | 2026-12-10 | Added current-site banner and searchable, paginated per-site inventory permission controls to crew full profiles; supports multiple independent grants using existing rules. | yes |
 | 2026-12-10 | Placed stock units beside quantities in the project stock distribution summary cards. | yes |

@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import {
   AlertTriangle,
   ArrowRight,
@@ -55,7 +56,7 @@ import type {
 
 const SITE_COLORS = ["#1c4ff0", "#0f9d58", "#a142f4", "#e2670f", "#12b5cb", "#d93025"];
 
-/** Amber badge + inline "Mark reviewed" button for items updated by a supervisor. */
+/** Violet attribution badge + inline "Mark reviewed" button for items updated by a supervisor. */
 export function SupervisorUpdateBadge({
   item,
   collectionName,
@@ -87,13 +88,13 @@ export function SupervisorUpdateBadge({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning-soft/90 px-2.5 py-1.5 text-xs text-warning-foreground",
+        "flex flex-wrap items-center gap-2 rounded-xl border border-field-update/40 bg-field-update-soft px-2.5 py-1.5 text-xs text-field-update",
         compact && "px-2 py-1"
       )}
     >
       <span className="inline-flex items-center gap-1 font-bold">
-        <Sparkles className="size-3.5 shrink-0 text-warning" />
-        Updated by {item.supervisorUpdatedBy || "Team member"}
+        <Sparkles className="size-3.5 shrink-0 text-field-update" />
+        On-site update: {item.supervisorUpdatedBy || "Team member"}
       </span>
       {item.supervisorUpdateSummary && (
         <span className="font-medium opacity-90">· {item.supervisorUpdateSummary}</span>
@@ -109,7 +110,7 @@ export function SupervisorUpdateBadge({
         size="sm"
         disabled={busy}
         onClick={markReviewed}
-        className="ml-auto h-6 rounded-lg border border-warning/30 bg-card/80 px-2 text-[11px] font-bold text-foreground hover:bg-card"
+        className="ml-auto h-6 rounded-lg border border-field-update/30 bg-card/80 px-2 text-[11px] font-bold text-foreground hover:bg-card"
       >
         {busy ? <Loader2 className="size-3 animate-spin" /> : <CheckCheck className="size-3 text-success" />}
         Mark reviewed
@@ -324,7 +325,7 @@ function ProjectStockForm({
             <div className="flex flex-wrap gap-2">
               {projects.map(p => (
                 <ChoiceChip key={p.id} selected={projectId === p.id} onClick={() => setProjectId(p.id)}>
-                  {p.name}
+                  <EntityName kind="project">{p.name}</EntityName>
                 </ChoiceChip>
               ))}
             </div>
@@ -819,7 +820,7 @@ function SiteAllocationForm({
                     className="size-2 rounded-full"
                     style={{ backgroundColor: project.color }}
                   />
-                  <span>{project.name}</span>
+                  <span><EntityName kind="project">{project.name}</EntityName></span>
                   <span className="opacity-75">· {freeCount} free</span>
                 </ChoiceChip>
               ))}
@@ -853,7 +854,7 @@ function SiteAllocationForm({
             {projectSites.length === 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning-soft/50 px-3 py-2.5 text-xs font-medium text-warning-foreground">
                 <span>
-                  No sites are attached to {activeProject?.name ?? "this project"} yet.
+                  No sites are attached to <EntityName kind="project">{activeProject?.name ?? "this project"}</EntityName> yet.
                 </span>
                 {activeProjectId && !inlineAddOpen && (
                   <Button type="button" size="sm" variant="outline" className="h-7 rounded-lg bg-card text-xs" onClick={openInlineAdd}>
@@ -875,7 +876,7 @@ function SiteAllocationForm({
                       }}
                     >
                       <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} />
-                      <span>{s.name}</span>
+                      <span><EntityName kind="site">{s.name}</EntityName></span>
                       {allocCount > 0 && <span className="opacity-70">({allocCount})</span>}
                     </ChoiceChip>
                   );
@@ -887,7 +888,7 @@ function SiteAllocationForm({
               <div className="space-y-3 rounded-xl border border-primary/25 bg-accent/25 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-primary">
-                    Add site to {activeProject?.name ?? "project"}
+                    Add site to <EntityName kind="project">{activeProject?.name ?? "project"}</EntityName>
                   </span>
                   <div className="flex gap-1 rounded-lg bg-muted p-0.5 text-xs">
                     <button
@@ -948,7 +949,7 @@ function SiteAllocationForm({
                             }}
                           >
                             <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} />
-                            <span>{s.name}</span>
+                            <span><EntityName kind="site">{s.name}</EntityName></span>
                           </ChoiceChip>
                         ))}
                       </div>
@@ -1515,7 +1516,7 @@ function AddSiteToProjectForm({
                   }}
                 >
                   <span className="size-2 rounded-full" style={{ backgroundColor: p.color }} />
-                  <span>{p.name}</span>
+                  <span><EntityName kind="project">{p.name}</EntityName></span>
                 </ChoiceChip>
               ))}
             </div>
@@ -1601,7 +1602,7 @@ function AddSiteToProjectForm({
                           </span>
                           <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
                           <div className="min-w-0 flex-1">
-                            <div className="truncate font-semibold">{s.name}</div>
+                            <div className="truncate font-semibold"><EntityName kind="site">{s.name}</EntityName></div>
                             <div className="text-xs text-muted-foreground capitalize">
                               {s.code} · {s.status}
                               {s.manager ? ` · ${s.manager}` : ""}
@@ -1784,7 +1785,7 @@ function InventoryUsageForm({
                     setProof([]);
                   }}
                 >
-                  {value.name} ({siteName(value.siteId)}) ·{" "}
+                  {value.name} (<EntityName kind="site">{siteName(value.siteId)}</EntityName>) ·{" "}
                   <span className={cn(bal < 0 && "text-danger")}>
                     {bal < 0 ? formatQuantity(bal) : `${formatQuantity(bal)} left`} {value.unit}
                   </span>

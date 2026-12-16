@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { AlertTriangle, ArrowUpRight, Building2, Loader2, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -153,7 +154,7 @@ export function ProjectStockDistributionSheet({
                             href={`/sites/${row.siteId}`}
                             className="inline-flex max-w-full items-center gap-1 text-sm font-bold hover:text-primary"
                           >
-                            <span className="truncate">{row.site?.name ?? "Unknown or removed site"}</span>
+                            <span className="truncate"><EntityName kind="site">{row.site?.name ?? "Unknown or removed site"}</EntityName></span>
                             <ArrowUpRight className="size-3.5 shrink-0" />
                           </Link>
                           {!row.inProject && (
@@ -202,7 +203,7 @@ export function ProjectStockDistributionSheet({
                             }}
                           >
                             <label htmlFor={`stock-quantity-${row.siteId}`} className="block text-xs font-semibold">
-                              Allocate more to {row.site?.name ?? "this site"}
+                              Allocate more to <EntityName kind="site">{row.site?.name ?? "this site"}</EntityName>
                             </label>
                             <div className="flex items-center gap-2">
                               <TextInput

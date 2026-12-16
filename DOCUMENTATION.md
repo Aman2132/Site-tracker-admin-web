@@ -182,7 +182,7 @@ public/          Default Next assets (unused by the product)
 |---|---|
 | `worker` | Denied: "This account isn't an admin." |
 | `owner` ("Admin" in the UI) | Full dashboard, minus superadmin-only items |
-| `superadmin` | Everything, plus: Admins page, Audit log, granting/revoking admin, deleting people/sites, Storage cleanup, Reset all data, page-view log |
+| `superadmin` | Everything, plus: Admins page, Audit log, granting/revoking admin, deleting people, Storage cleanup, Reset all data, page-view log |
 
 `AuthProvider` signs in with email/password, then reads `people/{uid}` and
 refuses: no profile, `active === false`, or role not owner/superadmin. This mirrors
@@ -244,9 +244,9 @@ Navigation lives in `components/layout/nav.ts`. Page files are in `src/app/(dash
 |---|---|---|---|
 | `/` | `OverviewView` | Today at a glance: online, hours & photos (today/week), attendance trend, "needs attention", per-site headcount, latest photos, live activity | admin |
 | `/map` | `LiveMapView` | Last position of every person; filter by site/status; optional Photos layer showing recent photo thumbnails; Google or Leaflet map | admin |
-| `/sites`, `/sites/[id]` | `SitesView`, `SiteDetailView` | Site cards; detail has assigned crew (assign sheet), photos, activity, status change, crew map | admin; **delete site: superadmin** |
+| `/sites`, `/sites/[id]` | `SitesView`, `SiteDetailView` | Site cards; detail has assigned crew (assign sheet), photos, activity, status change, crew map | admin; **delete site: admin or superadmin** |
 | `/projects`, `/projects/[id]` | `ProjectsView`, `ProjectDetailView` | **Uncommitted.** Create project; add project stock, allocate to site, record usage (with proof photos), usage history | admin |
-| `/crew`, `/crew/[id]` | `CrewView`, `CrewProfileView` | Roster, invite (creates account + emails set-password link), deactivate/reactivate, assign sites; profile with 7-day online/offline timeline, last location | admin; **role change & delete person: superadmin** |
+| `/crew`, `/crew/[id]` | `CrewView`, `CrewProfileView` | Roster, invite (creates account + emails set-password link), deactivate/reactivate, assign sites; profile with 7-day online/offline timeline, last location | admin; **grant Admin & delete person: superadmin; Worker/Supervisor changes: admin** |
 | `/photos` | `PhotosView` | Geotagged gallery filtered by site/person/date/type; thumbnails with hover download; original in lightbox with direct download & PhotoLocationMap; multi-select delete & structured ZIP export (by Project/Site) | admin |
 | `/inventory` | `InventoryView` | Crew-logged deliveries per site, totals, add/edit/delete ("Legacy inventory records" section) | admin |
 | `/attendance` | `AttendanceView` | Crew × day grid, per-day timeline, edit a session (note → audit log), **timesheet CSV** (logged as an export) | admin |
@@ -292,6 +292,19 @@ Validation includes the pure scope/pagination and drawer-cache tests, plus isola
 
 Whole-card navigation and stock distribution: the complete Assigned people summary (avatars, label, counts and View crew area) is a single keyboard-accessible sheet trigger. On project detail pages, each Project stock row opens `ProjectStockDistributionSheet` from its name, quantity, progress bar or blank area; Edit/Delete/Mark reviewed remain independent controls. The drawer shows total stock, allocated and unallocated quantities, used stock, and one grouped row per project site with allocated/used/remaining quantities and its percentage of the project stock. Summary cards place each unit beside its quantity. Sites with no allocation remain visible; search matches site name/code. Each in-project site has an inline Allocate here form while project stock is available. It validates the amount against the live project pool and saves through the existing audited `allocateProjectStock` transaction; the live breakdown refreshes after saving. Repeated allocation records for the same stock/site are summed, other stock/project records are excluded, and negative remaining balances are preserved. Orphan/out-of-project allocations and differences from saved project roll-up totals are flagged rather than silently hidden. `stockDistribution.ts` contains the pure arithmetic and tests. Both drawers fill mobile screens; existing live inventory subscriptions supply all data, with no Firebase schema/rule/query changes.
 
+### Site and project name icons (2026-12-15)
+
+`EntityName` consistently pairs site names with Building2 and project names with FolderKanban. Inventory groups/allocated sites, tables, assignment chips, selectors, crew/site/project details, dialogs, activity/history and audit targets use these icons. Existing entity colors and links remain; decorative icons are hidden from assistive technology, and labels truncate safely with full text in a tooltip. Existing leading entity icons are retained rather than doubled. Map popups use an equivalent safe DOM site label. Plain input values, search text, chart data, audit strings and exported cell text stay strings.
+
+### Admin management and Excel exports (2026-12-14)
+
+- Site deletion is available to active Admin (`owner`) and Superadmin accounts, using the same typed-name confirmation and `/api/sites/delete` cascade. The route uses `requireOwner`; worker/supervisor and deactivated profiles remain blocked. Account deletion and bulk cleanup remain superadmin-only. Files/thumbnails are still removed before photo records. Site/project document rules already allow owners; no new rules deployment is needed for this change.
+- A site's project name now links directly to `/projects/{id}`. Its adjacent chevron is a separate Change site project control; inventory allocation locks still apply.
+- Mobile inventory updates retain their attributed metadata and use a dedicated violet tint/side accent in both themes, distinct from stock warnings. Site and project list cards (including site table rows) show violet On-site updates indicators. Site detail shows a neutral On-site updates indicator; item attribution names the editor and offers Mark reviewed. No Needs review/verification labels are shown. Review applies to mobile inventory changes, not unrelated profile/attendance changes.
+- `CrewRoleControl` is available on crew full profiles and in Edit details. It separates confirmed app-role changes from job-title/contact saves. Admins can change other workers/supervisors between those roles; superadmins can also grant/revoke Admin. Nobody changes their own role or another superadmin here. The pure `crewRoles.ts` policy matches existing Firestore rules; role writes use audited `attempt()` actions.
+- The toolbar's Export Excel button appears on all data pages: overview, map, sites/projects lists and detail pages, crew/profile, inventory, attendance, photos, activity, roles, audit and storage. Settings has no report. Files are real `.xlsx` workbooks generated with dynamically loaded ExcelJS. Sheets have readable column labels, frozen/filterable headers, numeric quantities, Nepal times and violet field-update rows. Photos export metadata and URLs, not media files. Exports are audited.
+- Exports are scoped to the current route (one project/site/person when applicable). The confirmation dialog lists datasets and row counts and states that screen search, filters and pagination do not limit the export. Data comes from the current dashboard snapshot: attendance history and recent photo/event/delivery/usage caps still apply. These limits are repeated in the Export info worksheet; this is not a historical backup. Audit export is restricted to superadmins. Text values stay strings, including formula-like input.
+
 ## 8. Server routes (`src/app/api/*`)
 
 Routes use JSON and `Authorization: Bearer <Firebase ID token>`. The admin routes verify the Firebase token and enforce role
@@ -306,7 +319,7 @@ and may be used by active workers. Errors are `{ error }` with the HTTP status.
 | `/api/cleanup` | superadmin | Previews or deletes photos by capture date or eligible unreferenced files. The unreferenced file scan protects recent uploads and the Supabase rollback copies. |
 | `/api/reset/preview`, `/api/reset/run` | superadmin | "Reset all data": step-by-step (`photos, people, sites, bulk, positions, notes, files`); bulk = sessions, inventory, events, views, audit. Admin/superadmin accounts are never deleted. Audit goes last so it records the reset. |
 | `/api/people/delete` | superadmin | Deletes login (Admin SDK), their photos (files+record), position, push token, profile. History (sessions, inventory, events) stays. Refuses self / other superadmin. Idempotent. |
-| `/api/sites/delete` | superadmin | Deletes site with its photos, inventory, sessions, events; removes it from every person's `siteIds`; clears RTDB `siteId`. Idempotent. |
+| `/api/sites/delete` | owner | Deletes site with its photos, inventory, sessions, events; removes it from every person's `siteIds`; clears RTDB `siteId`. Idempotent. |
 
 Photo deletes run **as the caller** so Firestore rules still apply. Android upload finalization uses the Admin SDK after verifying
 the user and the uploaded objects and rechecking the capture before creating its record.

@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { describePhotoDeletion } from "@/lib/auditText";
 import { CheckSquare, Check, Crosshair, Download, Film, ImageIcon, Images, Loader2, Search, Trash2, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -232,7 +233,7 @@ export function PhotosView({ initialSite }: { initialSite?: string }) {
               )}
               <span className="relative flex items-center gap-2">
                 {!active && <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} />}
-                {s.name}
+                <EntityName kind="site">{s.name}</EntityName>
                 <span className={cn("rounded-md px-1.5 text-[11px] font-bold", active ? "bg-white/20" : "bg-muted")}>{count}</span>
               </span>
             </motion.button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { ArrowRight, BatteryLow, CalendarCheck2, ChevronLeft, ChevronRight, Clock3, FolderKanban, ImageIcon, MailQuestion, Plus, Timer, UserPlus, Users } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
@@ -251,7 +252,7 @@ export function OverviewView() {
                     >
                       <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{s.name}</span>
+                        <span className="block truncate text-sm font-semibold"><EntityName kind="site">{s.name}</EntityName></span>
                         <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
                           <span
                             className="block h-full rounded-full"
@@ -405,7 +406,7 @@ export function OverviewView() {
                       <span className="size-2.5 rounded-full" style={{ backgroundColor: site.color }} />
                       <span className="text-[11px] font-bold text-faint">{site.code}</span>
                     </div>
-                    <div className="mt-3 line-clamp-1 font-bold">{site.name}</div>
+                    <div className="mt-3 line-clamp-1 font-bold"><EntityName kind="site">{site.name}</EntityName></div>
                     <div className="text-xs text-muted-foreground">{site.manager || site.code}</div>
                     <div className="mt-4 flex items-end justify-between">
                       <div>

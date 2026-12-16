@@ -1,16 +1,20 @@
 "use client";
 
-import { AlertTriangle, FolderKanban, Plus, Search, Users } from "lucide-react";
+import { AlertTriangle, FolderKanban, Plus, Search } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { InventoryReviewNotice } from "@/components/domain/InventoryReviewNotice";
+import { ManagerName } from "@/components/domain/ManagerName";
 import { TextInput } from "@/components/domain/FormBits";
 import { PageHeader } from "@/components/domain/PageHeader";
 import { EmptyState } from "@/components/domain/Panel";
 import { SegmentedControl } from "@/components/domain/SegmentedControl";
 import { SiteStatusBadge } from "@/components/domain/SiteStatusBadge";
-import { Button } from "@/components/ui/button";
 import { useDialogs } from "@/components/layout/DialogsProvider";
+import { EASE_OUT } from "@/components/motion";
+import { Button } from "@/components/ui/button";
 import { availableToAllocate, getStockAlert } from "@/lib/projectInventory";
 import { useLiveStore } from "@/lib/store";
 import type { SiteStatus } from "@/types/domain";
@@ -112,54 +116,63 @@ export function ProjectsView() {
           }
         />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
-          {filtered.map(({ project, sites: projectSites, stock, lowStockCount }) => (
-            <Link
-              key={project.id}
-              href={`/projects/${project.id}`}
-              className="surface block rounded-2xl p-5 transition-shadow hover:shadow-lift"
-            >
-              <div className="flex items-start gap-3">
-                <span
-                  className="flex size-11 items-center justify-center rounded-xl text-white shadow-lift"
-                  style={{ backgroundColor: project.color }}
+        <motion.div layout className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+          <AnimatePresence initial={false}>
+            {filtered.map(({ project, sites: projectSites, stock, lowStockCount }, index) => (
+              <motion.div
+                key={project.id}
+                layout
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.45, ease: EASE_OUT, delay: Math.min(index, 8) * 0.05 }}
+                whileHover={{ y: -3 }}
+              >
+                <Link
+                  href={`/projects/${project.id}`}
+                  className="surface group block rounded-2xl p-5 transition-all duration-200 hover:border-entity-project/45 hover:bg-entity-project-soft/35 hover:shadow-lift"
                 >
-                  <FolderKanban className="size-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="truncate text-lg font-semibold">{project.name}</h2>
-                    <SiteStatusBadge status={project.status} />
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="flex size-11 items-center justify-center rounded-xl text-white shadow-lift transition-transform duration-200 group-hover:scale-105"
+                      style={{ backgroundColor: project.color }}
+                    >
+                      <FolderKanban className="size-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="truncate text-lg font-semibold text-entity-project group-hover:underline">{project.name}</h2>
+                        <SiteStatusBadge status={project.status} />
+                      </div>
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">{project.code}</p>
+                      <InventoryReviewNotice projectId={project.id} compact />
+                    </div>
                   </div>
-                  <p className="mt-0.5 font-mono text-xs text-muted-foreground">{project.code}</p>
-                </div>
-              </div>
 
-              <div className="mt-5 grid grid-cols-2 divide-x rounded-xl bg-muted/60 py-3 text-center">
-                <div>
-                  <div className="font-semibold">{projectSites.length}</div>
-                  <div className="text-[11px] font-semibold text-muted-foreground uppercase">Sites</div>
-                </div>
-                <div>
-                  <div className="font-semibold">{stock.length}</div>
-                  <div className="text-[11px] font-semibold text-muted-foreground uppercase">Stock items</div>
-                </div>
-              </div>
+                  <div className="mt-5 grid grid-cols-2 divide-x rounded-xl bg-muted/60 py-3 text-center transition-colors duration-200 group-hover:bg-entity-project-soft/60">
+                    <div>
+                      <div className="font-semibold">{projectSites.length}</div>
+                      <div className="text-[11px] font-semibold text-muted-foreground uppercase">Sites</div>
+                    </div>
+                    <div>
+                      <div className="font-semibold">{stock.length}</div>
+                      <div className="text-[11px] font-semibold text-muted-foreground uppercase">Stock items</div>
+                    </div>
+                  </div>
 
-              <div className="mt-4 flex items-center justify-between gap-2 text-sm text-muted-foreground">
-                <span className="flex items-center gap-1.5 truncate">
-                  <Users className="size-4 shrink-0" />
-                  <span className="truncate">{project.manager || "No project manager set"}</span>
-                </span>
-                {lowStockCount > 0 && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-foreground">
-                    <AlertTriangle className="size-3" /> {lowStockCount} low stock
-                  </span>
-                )}
-              </div>
-            </Link>
-          ))}
-        </div>
+                  <div className="mt-4 flex items-center justify-between gap-2 text-sm text-muted-foreground transition-colors duration-200 group-hover:text-foreground">
+                    <ManagerName name={project.manager} emptyLabel="No project manager set" insideLink className="min-w-0 text-xs" />
+                    {lowStockCount > 0 && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-foreground">
+                        <AlertTriangle className="size-3" /> {lowStockCount} low stock
+                      </span>
+                    )}
+                  </div>
+                </Link>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </motion.div>
       )}
     </>
   );

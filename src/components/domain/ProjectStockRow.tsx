@@ -26,7 +26,7 @@ export function ProjectStockRow({
     <li
       className={cn(
         "relative space-y-2 rounded-xl py-3.5 transition-colors hover:bg-muted/40",
-        highlighted && "-mx-3 rounded-xl bg-warning-soft/35 px-3",
+        highlighted && "field-updated -mx-3 rounded-xl px-3",
       )}
     >
       <button

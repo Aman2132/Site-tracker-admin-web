@@ -28,6 +28,7 @@ import type { CrewMember } from "@/types/domain";
 import { CommandPalette } from "./CommandPalette";
 import { NAV_ITEMS, isActive } from "./nav";
 import { BrandMark, NavList } from "./Sidebar";
+import { ExcelExportButton } from "@/components/domain/ExcelExportButton";
 import { ThemeToggle } from "./ThemeToggle";
 
 const REASON_ICON = { idle: Clock3, battery: BatteryLow, invited: MailQuestion, offline: Clock3 };
@@ -207,6 +208,7 @@ export function Topbar() {
           <Search className="size-[18px]" />
         </Button>
 
+        <ExcelExportButton />
         <NotificationsMenu />
         <ThemeToggle />
         <ProfileMenu />

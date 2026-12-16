@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
@@ -79,7 +80,7 @@ export function AssignedPersonRow({
           </dl>
           <p className="text-xs text-muted-foreground">
             {currentSite
-              ? `Checked in at ${currentSite.name}${person.paused ? " (sharing paused)" : ""}`
+              ? <>Checked in at <EntityName kind="site">{currentSite.name}</EntityName>{person.paused ? " (sharing paused)" : ""}</>
               : isOnShift(person)
                 ? "Checked in at another site"
                 : "Not checked in"}
@@ -93,7 +94,7 @@ export function AssignedPersonRow({
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs hover:text-primary"
               >
                 {site.id === currentSite?.id && <span className="size-1.5 shrink-0 rounded-full bg-success" />}
-                <span className="truncate">{site.name}</span>
+                <span className="truncate"><EntityName kind="site">{site.name}</EntityName></span>
               </Link>
             ))}
           </div>

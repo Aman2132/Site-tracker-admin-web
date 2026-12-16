@@ -6,7 +6,7 @@ import { HttpError } from "./serverAuth";
 
 /**
  * Server-only. Deleting a crew member's account and deleting a site, for the
- * superadmin (the routes check that first). Uses the Admin SDK because the
+ * authorized admin (the routes check that first). Uses the Admin SDK because the
  * rules never let a browser delete a person or another user's login.
  *
  * Both are safe to run again after a failure: anything already gone counts as
@@ -15,7 +15,7 @@ import { HttpError } from "./serverAuth";
  */
 
 export interface DeleteContext {
-  /** The superadmin's own sign-in token: photo deletes run as them, so the rules still apply. */
+  /** The authorized admin's own sign-in token: photo deletes run as them, so the rules still apply. */
   idToken: string;
 }
 

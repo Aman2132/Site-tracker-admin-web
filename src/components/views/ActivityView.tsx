@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { Activity, Building2, Search, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
@@ -89,7 +90,7 @@ export function ActivityView() {
                 <DropdownMenuRadioItem value="all">All sites</DropdownMenuRadioItem>
                 {sites.map(s => (
                   <DropdownMenuRadioItem key={s.id} value={s.id}>
-                    <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} /> {s.name}
+                    <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} /> <EntityName kind="site">{s.name}</EntityName>
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

@@ -1,5 +1,7 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
+import { ManagerName } from "@/components/domain/ManagerName";
 import {
   ArrowLeft,
   Boxes,
@@ -15,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   Warehouse,
+  FolderKanban,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -186,11 +189,11 @@ export function ProjectDetailView({ id }: { id: string }) {
             className="flex size-14 items-center justify-center rounded-2xl text-white"
             style={{ backgroundColor: project.color }}
           >
-            <Warehouse className="size-7" />
+            <FolderKanban className="size-7" />
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-3xl font-semibold tracking-tight">{project.name}</h1>
+              <h1 className="text-3xl font-semibold tracking-tight text-entity-project">{project.name}</h1>
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -223,9 +226,11 @@ export function ProjectDetailView({ id }: { id: string }) {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {projectSites.length} sites · {project.manager || "No project manager"}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <span>{projectSites.length} sites</span>
+              <span aria-hidden="true">·</span>
+              <ManagerName name={project.manager} emptyLabel="No project manager" />
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -286,15 +291,15 @@ export function ProjectDetailView({ id }: { id: string }) {
         <div
           className={cn(
             "surface rounded-2xl p-4",
-            supervisorUpdatesCount > 0 && "border-warning/40 bg-warning-soft/40"
+            supervisorUpdatesCount > 0 && "field-updated border-field-update/40"
           )}
         >
-          <div className="flex items-center gap-2 text-xs font-semibold text-warning-foreground">
-            <Sparkles className="size-4 text-warning" /> Inventory updates
+          <div className="flex items-center gap-2 text-xs font-semibold text-field-update">
+            <Sparkles className="size-4 text-field-update" /> On-site updates
           </div>
           <div className="mt-1.5 text-2xl font-semibold tracking-tight">{supervisorUpdatesCount}</div>
-          <div className="text-xs text-warning-foreground/80">
-            {supervisorUpdatesCount > 0 ? "highlighted for review" : "all reviewed"}
+          <div className="text-xs text-field-update/80">
+            {supervisorUpdatesCount > 0 ? "highlighted in violet" : "no highlighted updates"}
           </div>
         </div>
       </div>
@@ -329,7 +334,7 @@ export function ProjectDetailView({ id }: { id: string }) {
                     key={item.id}
                     className={cn(
                       "space-y-2 py-3.5",
-                      highlighted && "-mx-3 rounded-xl bg-warning-soft/35 px-3"
+                      highlighted && "field-updated -mx-3 rounded-xl px-3"
                     )}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -342,7 +347,7 @@ export function ProjectDetailView({ id }: { id: string }) {
                           href={`/sites/${item.siteId}`}
                           className="text-xs font-semibold text-primary hover:underline"
                         >
-                          {siteName(item.siteId)}
+                          <EntityName kind="site">{siteName(item.siteId)}</EntityName>
                         </Link>
                         {item.supervisorNote && (
                           <p className="mt-0.5 text-xs text-muted-foreground">{item.supervisorNote}</p>
@@ -402,7 +407,7 @@ export function ProjectDetailView({ id }: { id: string }) {
                 return (
                   <li
                     key={entry.id}
-                    className={cn("p-4", entry.actorRole !== "admin" && "bg-warning-soft/25")}
+                    className={cn("p-4", entry.actorRole !== "admin" && "bg-field-update-soft")}
                   >
                     <div className="flex justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -414,7 +419,7 @@ export function ProjectDetailView({ id }: { id: string }) {
                         </div>
                         <div className="mt-0.5 text-xs text-muted-foreground">
                           <Link href={`/sites/${entry.siteId}`} className="font-semibold hover:text-primary">
-                            {siteName(entry.siteId)}
+                            <EntityName kind="site">{siteName(entry.siteId)}</EntityName>
                           </Link>{" "}
                           · {entry.actorName || "Unknown"} · {formatDateTime(entry.at)}
                         </div>
@@ -471,7 +476,7 @@ export function ProjectDetailView({ id }: { id: string }) {
                   <li key={site.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0 flex-1">
                       <Link href={`/sites/${site.id}`} className="font-semibold hover:text-primary">
-                        {site.name}
+                        <EntityName kind="site">{site.name}</EntityName>
                       </Link>
                       <div className="text-xs text-muted-foreground">
                         {site.code} · {site.manager || "No manager"}
@@ -527,7 +532,7 @@ export function ProjectDetailView({ id }: { id: string }) {
                       if (result) setAttachOpen(false);
                     }}
                   >
-                    {site.name}
+                    <EntityName kind="site">{site.name}</EntityName>
                   </Button>
                 ))
             )}
@@ -653,7 +658,7 @@ export function ProjectDetailView({ id }: { id: string }) {
             </span>
             <div className="min-w-0 flex-1">
               <DialogTitle className="text-lg font-semibold">
-                Remove {siteToRemove?.name} from project?
+                Remove <EntityName kind="site">{siteToRemove?.name}</EntityName> from project?
               </DialogTitle>
               <DialogDescription className="mt-1 text-sm text-muted-foreground">
                 The site will become an independent unassigned site. None of its photos, check-in history, or crew assignments will be deleted.

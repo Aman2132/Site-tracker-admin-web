@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { describeChanges, describeFields } from "@/lib/auditLog";
 import { Building2, Search } from "lucide-react";
 import { useState } from "react";
@@ -138,7 +139,7 @@ export function AssignCrewSheet({
       <SheetContent className="w-full gap-0 sm:max-w-md">
         <SheetHeader className="border-b border-border p-6">
           <SheetTitle className="text-lg font-semibold">Assign crew</SheetTitle>
-          <SheetDescription>{site?.name}</SheetDescription>
+          <SheetDescription><EntityName kind="site">{site?.name}</EntityName></SheetDescription>
           <div className="relative mt-3">
             <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <TextInput placeholder="Search by name, trade or team" className="pl-10" value={query} onChange={e => setQuery(e.target.value)} />

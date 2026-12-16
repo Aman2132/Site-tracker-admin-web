@@ -673,7 +673,7 @@ export async function deletePhotos(photos: Pick<SitePhoto, "id">[]): Promise<Pho
   return { deleted: data.deleted ?? [], failed: data.failed ?? [] };
 }
 
-/** Asks one of the dashboard's superadmin-only delete routes to remove a person or a site. */
+/** Asks one of the dashboard's role-checked delete routes to remove a person or a site. */
 async function postDelete(route: string, id: string): Promise<void> {
   const user = firebase().auth.currentUser;
   if (!user) throw new Error("Sign in again.");

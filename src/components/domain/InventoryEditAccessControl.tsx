@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { ArrowRightLeft, Loader2, ShieldCheck, ShieldMinus } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -98,11 +99,11 @@ export function InventoryEditAccessControl({ person, site }: { person: CrewMembe
             {requested ? (
               <>
                 Allow <strong>{person.name}</strong> to record inventory usage and attach photos at{" "}
-                <strong>{site.name}</strong>?
+                <strong><EntityName kind="site">{site.name}</EntityName></strong>?
               </>
             ) : (
               <>
-                Remove <strong>{person.name}&apos;s</strong> inventory editing access at <strong>{site.name}</strong>?
+                Remove <strong>{person.name}&apos;s</strong> inventory editing access at <strong><EntityName kind="site">{site.name}</EntityName></strong>?
                 They can still view this site&apos;s inventory.
               </>
             )}

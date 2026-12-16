@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { ArrowUpRight, Building2, Search, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -67,7 +68,7 @@ export function CrewSiteAccessPanel({
                 href={`/sites/${currentSite.id}`}
                 className="font-semibold text-foreground hover:text-primary hover:underline"
               >
-                {currentSite.name}
+                <EntityName kind="site">{currentSite.name}</EntityName>
               </Link>
               {person.paused && <span>(sharing paused)</span>}
             </>

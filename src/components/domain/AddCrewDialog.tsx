@@ -1,5 +1,6 @@
 "use client";
 
+import { EntityName } from "@/components/domain/EntityName";
 import { describeFields } from "@/lib/auditLog";
 import { ArrowLeft, ArrowRight, Building2, ClipboardCheck, HardHat, Loader2, Mail, MailCheck, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -296,7 +297,7 @@ export function AddCrewDialog({
                           const s = sites.find(x => x.id === id);
                           return (
                             <span key={id} className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">
-                              {s?.name}
+                              <EntityName kind="site">{s?.name}</EntityName>
                             </span>
                           );
                         })}
